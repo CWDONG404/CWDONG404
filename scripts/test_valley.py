@@ -1,18 +1,17 @@
-"""离线核对日历、发芽时机、翼羽几何、响应式分段与静态回退。"""
+"""离线核对日历、剑尖落点、收草与复生、移动分畦和静态回退。"""
 
 import re
 import unittest
-from collections import Counter
 from datetime import date, timedelta
 from hashlib import sha256
 from itertools import pairwise
-from math import hypot, isfinite
+from math import hypot, isfinite, radians, sin
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
 
+import bamboo
 import breeze
-import sword_crane as crane
 import valley
 
 
@@ -65,7 +64,12 @@ class ValleyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             valley.parse(m)
 
-    def test_visible_days_herbs_and_swords(self):
+    def test_pixel_sword(self):
+        self.assertEqual(len(bamboo.SPRITE), 13)
+        self.assertEqual({len(row) for row in bamboo.SPRITE}, {51})
+        self.assertEqual(bamboo.SPRITE[6][-1], "W")
+
+    def test_visible_days_herbs_and_single_sword(self):
         for mode in ("empty", "sparse", "full"):
             days = valley.parse(fixture(372, mode))
             cells, _ = valley.arrange(days)
@@ -122,25 +126,55 @@ class ValleyTests(unittest.TestCase):
                                 },
                             )
                             self.assertEqual("<animate" in svg, not still)
-                            swords = root.findall(".//*[@data-blade]")
-                            self.assertEqual(len(swords), 0 if still else 72)
-                            if not still:
-                                actual = {n.get("data-blade"): int(n.get("data-gold")) for n in swords}
-                                self.assertEqual(
-                                    actual, {str(d.stamp): int(bool(d.count)) for d in days[-72:]}
-                                )
-                                for el in swords:
-                                    variants = [
-                                        k.get("{http://www.w3.org/1999/xlink}href")
-                                        for k in el.findall(".//{*}use")
-                                    ]
-                                    self.assertEqual(len(variants), 2)
-                                    self.assertTrue(
-                                        all(
-                                            v.endswith("-warm" if actual[el.get("data-blade")] else "-cold")
-                                            for v in variants
-                                        )
-                                    )
+                            scenes = root.findall('.//*[@data-scene="bamboo-sword"]')
+                            active = any(d.count for d in days) and not still
+                            self.assertEqual(len(scenes), int(active))
+                            self.assertEqual(
+                                len(root.findall('.//*[@data-weapon="青竹蜂云剑"]')), int(active)
+                            )
+                            self.assertEqual(len(root.findall(".//*[@data-droplet]")), int(active))
+                            self.assertEqual(
+                                len(root.findall(".//*[@data-seed]")), len(plants) if active else 0
+                            )
+                            self.assertNotRegex(
+                                svg, "[鹤]|七十二|data-messenger|data-blade|data-gold|data-feather"
+                            )
+                            if active:
+                                self.check_hits(root, scenes[0], beds)
+
+    def check_hits(self, root, sword, beds):
+        # 从实际输出的 SVG 反解时间和位置。每次命中必须对应本畦的格心。
+        period = float(root.get("data-period"))
+        impact = float(root.get("data-contact"))
+        rest = float(root.get("data-return"))
+        motion = sword.find('./{*}animateTransform[@type="translate"]')
+        times = [period * float(x) for x in motion.get("keyTimes").split(";")]
+        frames = [tuple(map(float, p.split())) for p in motion.get("values").split(";")]
+        self.assertEqual(len(frames), len(times))
+        self.assertLess(rest, impact)
+        self.assertLess(impact, period)
+        seen = set()
+        for bed in beds:
+            tx, ty = map(int, re.findall(r"-?\d+", bed.get("transform")))
+            for plant in bed.findall("{*}g[@data-herb]"):
+                cut = float(plant.get("data-cut"))
+                grow = float(plant.get("data-regrow"))
+                local_x, local_y = map(int, re.findall(r"\d+", plant.get("transform")))
+                self.assertLess(cut + 0.105, rest)
+                self.assertLess(impact, grow)
+                self.assertLess(grow + 0.92, period)
+                j = min(range(len(times)), key=lambda i, cut=cut: abs(times[i] - cut))
+                self.assertAlmostEqual(times[j], cut, delta=0.0006)
+                self.assertNotIn(j, seen)
+                seen.add(j)
+                self.assertEqual(frames[j], (local_x + tx, local_y + ty - 8))
+                opacity = plant.find('.//*[@data-stem]/{*}animate[@attributeName="opacity"]')
+                stops = [period * float(t) for t in opacity.get("keyTimes").split(";")]
+                self.assertEqual(opacity.get("values"), "1;1;0;0;1;1")
+                self.assertAlmostEqual(stops[1], cut, delta=0.0006)
+                self.assertAlmostEqual(stops[3], grow, delta=0.0006)
+                self.assertLess(stops[2], impact)
+        self.assertEqual(len(seen), len(root.findall(".//*[@data-herb]")))
 
     def test_latest_visible_day_instead_of_assuming_today(self):
         for delta in (0, 7, 94, 196, 357, None):
@@ -154,14 +188,14 @@ class ValleyTests(unittest.TestCase):
             for compact in [True, False]:
                 root = ET.fromstring(valley.compose(valley.parse(cal), "t", "night", compact))
                 labels = root.findall(".//*[@data-focus]")
-                sparks = root.findall(".//*[@data-messenger]")
+                markers = root.findall(".//*[@data-latest]")
                 self.assertEqual(len(labels), int(stamp is not None))
-                self.assertEqual(len(sparks), len(labels))
+                self.assertEqual(len(markers), len(labels))
                 if stamp:
                     self.assertEqual(labels[0].get("data-focus"), stamp)
                     self.assertEqual(labels[0].get("data-value"), "15")
                     self.assertIn(stamp.replace("-", "."), "".join(labels[0].itertext()))
-                    self.assertEqual(sparks[0].get("data-messenger"), stamp)
+                    self.assertEqual(markers[0].get("data-latest"), stamp)
 
     def test_shared_clock_and_wave(self):
         for compact in [False, True]:
@@ -175,39 +209,62 @@ class ValleyTests(unittest.TestCase):
                 self.assertTrue(all(j > i for i, j in pairwise(times)))
                 self.assertEqual((times[0], times[-1]), (0, 1))
                 self.assertEqual(n.get("repeatCount"), "indefinite")
+            duration = float(root.get("data-period"))
+            contact = float(root.get("data-contact"))
+            drop = root.find('.//*[@data-droplet]/{*}animateTransform[@type="translate"]')
+            self.assertAlmostEqual(float(drop.get("keyTimes").split(";")[-2]) * duration, contact, places=4)
+            self.assertEqual(tuple(map(int, drop.get("values").split(";")[-2].split())), breeze.LANDING)
             for bed in root.findall('.//{*}g[@class="bed"]'):
                 front = bed.find(".//{*}circle")
                 x0, y0 = float(front.get("cx")), float(front.get("cy"))
                 anim = front.find('{*}animate[@attributeName="r"]')
-                times = [float(x) * breeze.SEASON for x in anim.get("keyTimes").split(";")]
+                times = [float(x) * duration for x in anim.get("keyTimes").split(";")]
                 speed = float(anim.get("values").split(";")[2]) / (times[2] - times[1])
-                self.assertAlmostEqual(times[1], breeze.CONTACT, places=4)
+                self.assertAlmostEqual(times[1], contact, places=4)
                 for plant in bed.findall("{*}g[@data-herb]"):
                     x, y = map(int, re.findall(r"\d+", plant.get("transform")))
-                    folded = plant.find('.//{*}animateTransform[@type="scale"]')
-                    t = float(folded.get("keyTimes").split(";")[3]) * breeze.SEASON
-                    self.assertAlmostEqual(t, times[1] + hypot(x - x0, y - 8 - y0) / speed, places=3)
+                    self.assertAlmostEqual(
+                        float(plant.get("data-regrow")),
+                        contact + hypot(x - x0, y - 8 - y0) / speed,
+                        delta=0.0006,
+                    )
 
-    def test_feather_motion_and_clearance(self):
-        poses = [crane.OPEN + (crane.FOLD - crane.OPEN) * j / 56 for j in range(57)]
-        wings = Counter()
-        for index in range(72):
-            side = -1 if index < 36 else 1
-            k = index % 36
-            wings[side] += 1
-            frames = crane.blade_frames(index * 29 % 72, side, k, poses)
-            self.assertTrue(all(f[0] < g[0] for f, g in pairwise(frames)))
-            for t, (x, y), angle, (sx, sy) in frames:
-                self.assertTrue(all(isfinite(n) for n in (x, y, angle, t, sx, sy)))
-                self.assertTrue(sx > 0 and sy > 0 and 267 < x < 1853 and 0 < y < 810)
-            for t in poses:
-                for x, y in crane.pinion(t, side, k):
-                    self.assertTrue(267 < x < 1853 and 250 < y < 769)
-                    if x < 700:
-                        self.assertGreater(y, 360, "须给横幅署名留白")
-                    if x < 883:
-                        self.assertGreater(y, 320, "须给移动版署名留白")
-        self.assertEqual(wings, {-1: 36, 1: 36})
+    def test_route_never_misses_or_repeats_a_day(self):
+        for start in (date(2025, 12, 21), date(2027, 1, 2)):
+            for length in (365, 370, 372):
+                for mode in ("sparse", "empty", "full"):
+                    days = valley.parse(fixture(length, mode, start))
+                    active = [d.stamp for d in days if d.count]
+                    cells, cols = valley.arrange(days)
+                    for compact in [True, False]:
+                        mid = (cols + 1) // 2 if compact else cols
+                        ranges = [(0, mid), (mid, cols)] if compact else [(0, cols)]
+                        pad = 38 if compact else 44
+                        tops = [0, 202]
+                        tour = bamboo.plan(cells, ranges, pad, tops, pad * 2 + 20 * mid)
+                        self.assertCountEqual(tour.cuts.keys(), active)
+                        if not active:
+                            self.assertFalse(tour.passes)
+                            continue
+                        self.assertEqual(max(tour.cuts, key=tour.cuts.get), active[-1])
+                        columns = {d.stamp: col for (col, row), d in cells.items()}
+                        seq = [columns[day] for day in tour.cuts]
+                        self.assertEqual(sorted(seq), seq)
+                        self.assertEqual(len(tour.cuts), len(set(tour.cuts.values())))
+                        self.assertTrue(
+                            tour.passes[-1].end < tour.rest < tour.contact < tour.focus < tour.period
+                        )
+                        self.assertTrue(all(p.end < q.start for p, q in pairwise(tour.passes)))
+                        for leg in tour.passes:
+                            top = 202 if leg.frames[0][2] >= 202 else 0
+                            for p, q in pairwise(leg.frames):
+                                self.assertLess(p[0], q[0])
+                                self.assertLessEqual(p[1], q[1] + 0.0001)
+                                self.assertLessEqual(abs(q[3] - p[3]) / (q[0] - p[0]), 345.01)
+                                self.assertTrue(all(isfinite(n) for n in p))
+                                y = p[2] - top
+                                handle = y - 99 * sin(radians(p[3])) * p[4]
+                                self.assertTrue(0 <= y <= 140 and 0 <= handle <= 140)
 
     def test_rebuild_does_not_touch_readme(self):
         with TemporaryDirectory() as folder:

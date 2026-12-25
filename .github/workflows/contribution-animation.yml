@@ -9,7 +9,7 @@ on:
       - "scripts/valley.py"
       - "scripts/brush.py"
       - "scripts/breeze.py"
-      - "scripts/sword_crane.py"
+      - "scripts/bamboo.py"
       - "scripts/test_valley.py"
       - "assets/valley/art/*.webp"
   schedule:

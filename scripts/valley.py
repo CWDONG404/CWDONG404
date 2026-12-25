@@ -14,9 +14,9 @@ from urllib.request import Request, urlopen
 from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape
 
+import bamboo
 import breeze
-import sword_crane
-from brush import a, at, data_day, f, group, op, rect, star
+from brush import a, at, data_day, f, group, line, op, rect, star
 
 ROOT = Path(__file__).resolve().parents[1]
 LEVELS = ("NONE", "FIRST_QUARTILE", "SECOND_QUARTILE", "THIRD_QUARTILE", "FOURTH_QUARTILE")
@@ -175,34 +175,77 @@ def glyph(level, color):
     return f'<use xlink:href="#leaf{level}" fill="{color}"/>'
 
 
-def plant(day, x, y, color, instant, still):
-    """根固定于格底。潮头经过时收叶、舒展、回弹，亮点只从活跃格长出。"""
+def plant(day, x, y, color, regrow, tour):
+    """剑尖命中才收起，原位留一颗种子。水波到达后长回这一天真实的花色。"""
     herb = at(-10, -18, glyph(day.level, color))
-    if still:
-        return at(x + 10, y + 18, herb, attr=f'data-herb="{day.stamp}"')
-    t = instant
-    repeat = breeze.SEASON
-    fold = a(
+    attr = f'data-herb="{day.stamp}"'
+    if not tour:
+        return at(x + 10, y + 18, herb, attr=attr)
+    cut = tour.cuts[day.stamp]
+    t, u = tour.period, regrow
+    attr += f' data-cut="{f(cut)}" data-regrow="{f(u)}"'
+    # 收与长各有独立时刻，中间完全隐藏成熟的枝叶。不改贡献计数。
+    unfold = a(
         "scale",
-        repeat,
+        t,
         [
-            (t - 0.34, (1, 1)),
-            (t - 0.13, (0.66, 0.34)),
-            (t, (0.55, 0.29)),
-            (t + 0.26, (0.84, 0.81)),
-            (t + 0.48, (1.06, 1.16)),
-            (t + 0.74, (0.96, 0.95)),
-            (t + 0.98, (1, 1)),
+            (cut, (1, 1)),
+            (cut + 0.055, (1.06, 0.49)),
+            (cut + 0.105, (0.35, 0.04)),
+            (u, (0.36, 0.07)),
+            (u + 0.18, (0.59, 0.53)),
+            (u + 0.45, (1.05, 1.11)),
+            (u + 0.72, (0.98, 0.96)),
+            (u + 0.92, (1, 1)),
         ],
     )
-    sway = a("skewX", repeat, [(t - 0.35, 0), (t - 0.06, 14), (t + 0.21, -11), (t + 0.55, 7), (t + 0.92, 0)])
-    flash = op(repeat, [(t - 0.13, 0), (t + 0.26, 0.83), (t + 0.75, 0.25), (t + 1.07, 0)])
-    gleam = rect(
-        -9, -17, 18, 18, "url(#jade)" if day.level < 3 else "url(#gold)", 'opacity="0" class="event"', flash
+    bow = a(
+        "skewX",
+        t,
+        [
+            (cut, 0),
+            (cut + 0.075, -31),
+            (cut + 0.15, 0),
+            (u, 0),
+            (u + 0.21, -10),
+            (u + 0.48, 5),
+            (u + 0.88, 0),
+        ],
+    )
+    visibility = op(t, [(cut, 1), (cut + 0.09, 0), (u, 0), (u + 0.16, 1)])
+    seed = rect(
+        -2,
+        -8,
+        4,
+        4,
+        "#e4b761",
+        'rx="1" opacity="0" data-seed="1"',
+        op(
+            t,
+            [
+                (cut, 0),
+                (cut + 0.12, 0.65),
+                (cut + 0.43, 0.48),
+                (u - 0.03, 0.48),
+                (u + 0.07, 1),
+                (u + 0.25, 0),
+            ],
+        ),
+    )
+    slash = line("M-8 -3L8 -15", "#fff9c8", 2.25, 0, op(t, [(cut, 0), (cut + 0.047, 0.92), (cut + 0.23, 0)]))
+    light = rect(
+        -11,
+        -19,
+        22,
+        22,
+        "url(#jade)" if day.level < 3 else "url(#gold)",
+        'opacity="0"',
+        op(t, [(u, 0), (u + 0.22, 0.93), (u + 0.57, 0.42), (u + 1.05, 0)]),
     )
     if day.level >= 2:
-        gleam += star(6, -14, 6, "#fffac4", 0, op(repeat, [(t + 0.23, 0), (t + 0.43, 1), (t + 0.86, 0)]))
-    return at(x + 10, y + 18, gleam + group(group(herb, "", fold), "", sway), attr=f'data-herb="{day.stamp}"')
+        light += star(6, -14, 6, "#fffac4", 0, op(t, [(u + 0.23, 0), (u + 0.43, 1), (u + 0.86, 0)]))
+    flower = group(group(herb, "", unfold), 'data-stem="1"', visibility + bow)
+    return at(x + 10, y + 18, seed + light + flower + slash, attr=attr)
 
 
 def sprig(x, y):
@@ -238,12 +281,13 @@ def legend(x, y, mobile, leaves, ink):
     return at(x, y, parts, scale, attr='aria-label="贡献从少到多"')
 
 
-def inscription(normal, latest, x, y, compact, leaves):
-    """只在最新活跃日发光时显出那天的日期与次数。总计始终可见。"""
+def inscription(normal, latest, x, y, compact, leaves, tour):
+    """复原后再显示最近活跃日。总计始终可见。"""
     if latest is None:
         return normal
-    hide = op(breeze.YEAR, [(8.03, 1), (8.37, 0), (12.4, 0), (12.78, 1)])
-    reveal = op(breeze.YEAR, [(8.37, 0), (8.71, 1), (12.04, 1), (12.4, 0)])
+    s, t = tour.focus, tour.period
+    hide = op(t, [(s - 0.3, 1), (s, 0), (s + 2.78, 0), (s + 3.09, 1)])
+    reveal = op(t, [(s, 0), (s + 0.32, 1), (s + 2.42, 1), (s + 2.78, 0)])
     color = leaves[latest.level - 1]
     size = (22 if compact else 20) if latest.count < 10000 else 19
     label = f"{latest.stamp:%Y.%m.%d}  ·  {latest.count} 次贡献"
@@ -278,11 +322,18 @@ def compose(days, stamp, theme, compact=False, still=False):
         f"过去一年共 {count} 次贡献，分布在 {active} 个活跃日。"
         f"{days[0].stamp} 至 {days[-1].stamp}。GitHub 贡献快照，{stamp} 北京时间。"
     )
-    if not still:
-        description += "腰间小瓶凝露，灵草随水纹舒展。近七十二天各化一剑，有贡献的日子缀金。"
-    effects = "" if still else breeze.gradients(night) + sword_crane.definitions(night)
+    tops = [horizon + (95 + row * 202 if compact else 81) for row in range(len(ranges))]
+    tour = bamboo.plan(cells, ranges, pad, tops, w) if active and not still else None
+    effects = "" if still else breeze.gradients(night)
+    timing = ""
+    if tour:
+        description += "青竹蜂云剑掠过每株灵草，留种于原位。剑过之后，腰间小绿瓶一滴灵液令药园复生。"
+        timing = (
+            f' data-period="{tour.period}" data-return="{f(tour.rest)}"'
+            f' data-contact="{f(tour.contact)}" data-recent="{f(tour.focus)}"'
+        )
     svg = [
-        f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-labelledby="t d">
+        f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-labelledby="t d"{timing}>
 <title id="t">凡人修仙 · CWDONG404 · {label}</title><desc id="d">{description}</desc>
 <defs><clipPath id="scroll"><rect width="{w}" height="{h}" rx="{16 if compact else 14}"/></clipPath>
 <linearGradient id="soil" x2="0" y2="1"><stop stop-color="{base}"/><stop offset="1" stop-color="{shade}"/></linearGradient>
@@ -301,12 +352,12 @@ def compose(days, stamp, theme, compact=False, still=False):
     recent_day = None if still else next((d for d in reversed(days) if d.count), None)
     if compact:
         motto = lettering(pad, h - 26, "一株灵草，一日贡献", 22, grey, "brush", 500, spacing=1)
-        svg.append(inscription(motto, recent_day, pad, h - 26, True, leaves))
+        svg.append(inscription(motto, recent_day, pad, h - 26, True, leaves, tour))
         svg.append(legend(w - pad - 208, h - 26, True, leaves, grey))
     else:
         svg.append(rect(pad + 187, top - 23, 1, 23, muted, 'opacity=".5"'))
         hint = legend(pad + 213, top - 3, False, leaves, grey)
-        svg.append(inscription(hint, recent_day, pad + 211, top - 3, False, leaves))
+        svg.append(inscription(hint, recent_day, pad + 211, top - 3, False, leaves, tour))
     size = 23 if compact else 21
     num = size + 6
     recent = "" if compact else "近一年　"
@@ -323,7 +374,7 @@ def compose(days, stamp, theme, compact=False, still=False):
     speed = 178 if compact else 236
     latest = None
     for row, (a0, b) in enumerate(ranges):
-        y = horizon + (95 + row * 202 if compact else 81)
+        y = tops[row]
         for col, label in months(cells, a0, b):
             svg.append(lettering(pad + 20 * col + 1, y - 13, label, 20 if compact else 17, grey, "", 500))
         for k, label in ((1, "一"), (3, "三"), (5, "五")):
@@ -345,20 +396,19 @@ def compose(days, stamp, theme, compact=False, still=False):
             xp, yp = pad + x0 - 20 * a0 + 10, y + y0 + 10
             svg.append(rect(x0 + 2, y0 + 2, 16, 16, soil, 'rx="3" ' + data_day(d)))
             if d.count:
-                instant = breeze.arrival(xp, yp, pond, speed)
+                instant = breeze.arrival(xp, yp, pond, speed, tour) if tour else None
                 if d is recent_day:
                     latest = (xp, yp, d)
-                herbs_out.append(plant(d, x0, y0, leaves[d.level - 1], instant, still))
-        if not still:
-            svg.append(breeze.field_wave(pond[0] - pad + 20 * a0, pond[1] - y, speed, night))
+                herbs_out.append(plant(d, x0, y0, leaves[d.level - 1], instant, tour))
+        if tour:
+            svg.append(breeze.field_wave(pond[0] - pad + 20 * a0, pond[1] - y, speed, night, tour))
         svg.extend(herbs_out)
         svg.append("</g>")
-    if not still:
-        scene = breeze.dew(night) + sword_crane.flight(days[-72:], night)
+    if tour:
         sx, sy = w / width, horizon / 818
-        overlay = group(scene, f'transform="scale({f(sx)} {f(sy)}) translate(-{left} 0)"')
-        if latest:
-            overlay += breeze.messenger(latest, compact, w, horizon, sx, sy, left)
+        overlay = group(breeze.dew(night, tour), f'transform="scale({f(sx)} {f(sy)}) translate(-{left} 0)"')
+        overlay += bamboo.render(tour, night)
+        overlay += breeze.highlight(latest, tour)
         svg.append(group(overlay, 'class="event"'))
     svg.append("</g></svg>\n")
     return "".join(svg)

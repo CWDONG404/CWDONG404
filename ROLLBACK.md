@@ -2,23 +2,22 @@
 
 这个仓库使用普通 Git 提交和标签保留每次主页版本，不需要覆盖历史，也不需要强制推送。
 
-## 「凡人修仙 · 松间剑鹤」的更新与回档
+## 「凡人修仙 · 青竹蜂云剑」的更新与回档
 
-主页沿用最初的山谷、题字和灵草园。每格一天，每列从周日开始，手机分两畦。青芽、碧叶、金花和朱花依次对应 GitHub 的四档贡献等级。每次生成都读取 GitHub 提供的日历汇总，无需保存仓库名称。
+一格一天，每列从周日开始，手机分两畦。青芽、碧叶、金花和朱花依次对应 GitHub 的四档贡献等级。生成器只读取贡献日历汇总，无需保存仓库名称。
 
-约第 5 秒，腰间小瓶凝成的露珠落入池中。水纹和花期依据同一个波心、距离和速度计算。约第 9 秒，最近一株灵草旁的金萤飞上松梢，画面显示这一天的日期和次数。七十二柄飞剑对应最近七十二个日历日，有贡献的日子带金穗，剑光化鹤时相应的羽尖也呈金色。主场景每 52 秒循环，凝露每 26 秒一次。系统偏好减少动态效果时，主页选用独立静帧。
+青竹蜂云剑从左向右经过有贡献的周。剑尖每触及一株灵草，原位就留下一粒种子。最后一剑落在最近的活跃日。待剑出画，青衫散修腰间的小绿瓶滴下一滴灵液。水纹从池心扩散，沿途的灵草按各自原有的等级长回。循环时长随当期路线调整。开启减少动态效果时，画卷始终显示完整的灵草园。
 
-运行 `python -B -m unittest discover -s scripts -p test_valley.py -v` 可离线检查。每日任务只更新 `assets/valley/*.svg`，可在 Actions 中手动运行 `Update contribution animation`。
+像素剑和路线见 `scripts/bamboo.py`，滴露与水波见 `scripts/breeze.py`。运行 `python -B -m unittest discover -s scripts -p test_valley.py -v` 可离线检查。每日任务只更新 `assets/valley/*.svg`，也可在 Actions 手动运行 `Update contribution animation`。
 
-要回到没有剑鹤的山谷原版，确认工作区干净后执行下面的命令。若想恢复茶盏版，将第一行的提交号换成 `9e6c390cb813fed8af17b4359e9aecf0da654468` 即可。
+要回到上一版，先确认工作区干净，再执行以下命令。
 
 ~~~powershell
-$source = '9a9e8819c403233b322d98def6596875541bb69b'
+$source = '9a12d7ab48f3026e5afeb013ad9ed3ed1ff5baa5'
 git switch main
 git pull --ff-only
-git restore --source=$source -- README.md ROLLBACK.md .github/workflows/contribution-animation.yml scripts/valley.py scripts/test_valley.py assets/valley
-git add README.md ROLLBACK.md .github/workflows/contribution-animation.yml scripts/valley.py scripts/test_valley.py assets/valley
-git commit -m "恢复此前的个人主页和贡献日历"
+git restore --source=$source --staged --worktree -- README.md ROLLBACK.md .github/workflows/contribution-animation.yml scripts/valley.py scripts/test_valley.py scripts/breeze.py scripts/sword_crane.py scripts/bamboo.py assets/valley
+git commit -m "恢复上一版的山谷与灵草园"
 git push origin main
 ~~~
 

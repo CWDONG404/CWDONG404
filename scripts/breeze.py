@@ -24,11 +24,7 @@ from brush import (
     star,
 )
 
-SEASON = 26
-YEAR = 2 * SEASON
-CONTACT = 5.38
 LANDING = (973, 792)
-NEEDLE = (1037, 173)
 
 
 def gradients(night):
@@ -165,59 +161,42 @@ def air(night):
     return out
 
 
-def arrival(x, y, pond, speed):
-    return CONTACT + hypot(x - pond[0], y - pond[1]) / speed
+def arrival(x, y, pond, speed, tour):
+    return tour.contact + hypot(x - pond[0], y - pond[1]) / speed
 
 
-def field_wave(x, y, speed, night):
+def field_wave(x, y, speed, night, tour):
     """两畦共用画布上的一个波心，波前与各株展叶使用同一个距离函数。"""
     tint = "#91fad5" if night else "#c6ffad"
     out = ""
-    for delay, width, alpha in [(0, 32, 0.101), (0, 2.1, 0.36), (0.17, 1.2, 0.18)]:
-        start = CONTACT + delay
-        grow = a("r", SEASON, [(start, 0), (start + 4, 4 * speed)])
+    for delay, width, alpha in [(0, 32, 0.101), (0, 2.1, 0.39), (0.17, 1.2, 0.2)]:
+        start = tour.contact + delay
+        grow = a("r", tour.period, [(start, 0), (start + 4, 4 * speed)])
         luminance = op(
-            SEASON, [(start, 0), (start + 0.26, alpha), (start + 1.8, alpha * 0.73), (start + 3.8, 0)]
+            tour.period, [(start, 0), (start + 0.26, alpha), (start + 1.8, alpha * 0.73), (start + 3.8, 0)]
         )
         out += dot(x, y, 0, "none", 0, grow + luminance, f'stroke="{tint}" stroke-width="{width}"')
-    return group(out, 'class="event"')
+    return group(out, 'class="event" data-scene="wave"')
 
 
-def dew(night):
-    """松下凝露。自月边引光，越过左侧崖口，落进画卷和药圃的交界。"""
-    t = SEASON
+def dew(night, tour):
+    """剑过之后，瓶口只凝一滴。出瓶时短暂悬浮，绕过崖缘，再向池心加速。"""
+    t, start, impact = tour.period, tour.rest, tour.contact
     x, y = LANDING
     out = ""
-    strands = [
-        "M947 330C1003 388 1142 291 1246 349S1353 469 1412 470",
-        "M962 338C1034 486 1197 343 1292 426S1383 496 1412 470",
-    ]
-    for i, d in enumerate(strands):
-        start = 0.57 + i * 0.52
-        motion = a("stroke-dashoffset", t, [(start, 1), (start + 2.24, -0.24)], "ease")
-        fade = op(t, [(start, 0), (start + 0.35, 0.77), (start + 1.75, 0.98), (start + 2.24, 0)])
-        for fraction, ink, w in [(0.18, "#b0ffe5" if night else "#579176", 2.6), (0.014, "#ffffcd", 6)]:
-            out += line(
-                d,
-                ink,
-                w,
-                0,
-                motion + fade,
-                f'pathLength="1" stroke-dasharray="{fraction} 1.6" stroke-linecap="round"',
-            )
     for i, (sx, sy) in enumerate(
         [(1345, 416), (1266, 584), (1478, 590), (1558, 498), (1436, 638), (1524, 348)]
     ):
-        st = 1.28 + i * 0.172
+        st = start + 0.045 * i
         anim = flypath(
             t,
             [
                 (st, sx, sy),
-                (st + 0.92, (sx + 1412) * 0.5 + 13, (sy + 470) * 0.5 - 33),
-                (st + 1.39, 1412, 471),
+                (st + 0.45, (sx + 1412) * 0.5 + 13, (sy + 470) * 0.5 - 33),
+                (st + 0.76, 1412, 471),
             ],
         )
-        fade = op(t, [(st, 0), (st + 0.32, 1), (st + 1.3, 1), (st + 1.42, 0)])
+        fade = op(t, [(st, 0), (st + 0.18, 1), (st + 0.63, 1), (st + 0.77, 0)])
         out += group(dot(0, 0, 14, "url(#jade)") + rect(-2, -2, 5, 5, "#fffcca"), 'opacity="0"', anim + fade)
     out += dot(
         1412,
@@ -225,18 +204,31 @@ def dew(night):
         93,
         "url(#jade)",
         0,
-        op(t, [(1, 0), (2.8, 0.57), (3.44, 0.99), (3.98, 0.59), (4.45, 0)], mode="ease"),
+        op(
+            t,
+            [(start, 0), (start + 0.6, 0.65), (start + 0.95, 0.99), (start + 1.32, 0.39), (start + 1.6, 0)],
+            mode="ease",
+        ),
     )
-    out += star(1412, 459, 37, "#f4ffc0", 0, op(t, [(2.8, 0), (3.43, 1), (3.89, 0.31), (4.17, 0)]))
-    # 液滴先上浮，越过崖口后按抛物线加速。尾迹只在离瓶后出现。
-    pts = [(2.93, 1412, 462), (3.49, 1412, 436), (3.83, 1379, 408), (4.12, 1301, 394)]
-    for i in range(1, 13):
-        u = i / 12
-        pts.append((4.12 + (CONTACT - 4.12) * u, 1301 - 369 * u + 41 * u * u, 394 + (y - 394) * u * u))
+    out += star(
+        1412,
+        459,
+        37,
+        "#f4ffc0",
+        0,
+        op(t, [(start + 0.43, 0), (start + 0.91, 1), (start + 1.12, 0.31), (start + 1.34, 0)]),
+    )
+    lift = start + 1.36
+    pts = [(start + 0.63, 1412, 462), (start + 0.94, 1412, 436), (start + 1.15, 1379, 408), (lift, 1301, 394)]
+    for i in range(1, 17):
+        u = i / 16
+        pts.append((lift + (impact - lift) * u, 1301 - 369 * u + 41 * u * u, 394 + (y - 394) * u * u))
     for i in range(5, 0, -1):
-        delay = 0.023 * i
+        delay = 0.012 * i
         trail = a("translate", t, [(q + delay, (xx, yy)) for q, xx, yy in pts])
-        alpha = op(t, [(3.71, 0), (4.26, (6 - i) * 0.137), (CONTACT, (6 - i) * 0.128), (CONTACT + delay, 0)])
+        alpha = op(
+            t, [(start + 1, 0), (lift, (6 - i) * 0.137), (impact, (6 - i) * 0.128), (impact + delay, 0)]
+        )
         out += group(dot(0, 0, 11 - i * 1.45, "#baffcf"), 'opacity="0"', trail + alpha)
     drop = dot(0, 0, 55, "url(#jade)", 0.86)
     drop += path(
@@ -250,23 +242,34 @@ def dew(night):
         "scale",
         t,
         [
-            (2.93, 0.08),
-            (3.68, 0.88),
-            (4.12, 1.17),
-            (4.55, 1),
-            (5.29, (0.86, 1.29)),
-            (CONTACT, (1.35, 0.55)),
-            (CONTACT + 0.05, 0.1),
+            (start + 0.63, (0.08, 0.08)),
+            (start + 1.08, (0.91, 0.91)),
+            (lift, (1.23, 1.23)),
+            (lift + 0.31, (1.1, 1.1)),
+            (impact - 0.06, (0.92, 1.38)),
+            (impact, (1.35, 0.55)),
+            (impact + 0.05, (0.1, 0.1)),
         ],
     )
-    spin = a("rotate", t, [(2.93, 180), (3.71, 125), (4.12, 90), (4.68, 43), (5.33, 19), (CONTACT, 3)])
+    spin = a(
+        "rotate",
+        t,
+        [
+            (start + 0.63, 180),
+            (start + 1.1, 125),
+            (lift, 90),
+            (lift + 0.42, 43),
+            (impact - 0.04, 19),
+            (impact, 3),
+        ],
+    )
     out += group(
         group(group(drop, "", shape), "", spin),
-        'opacity="0"',
+        'opacity="0" data-droplet="1"',
         a("translate", t, [(q, (xx, yy)) for q, xx, yy in pts])
-        + op(t, [(2.93, 0), (3.23, 1), (CONTACT, 1), (CONTACT + 0.05, 0)]),
+        + op(t, [(start + 0.63, 0), (start + 0.87, 1), (impact, 1), (impact + 0.05, 0)]),
     )
-    out += beads(night, 19, t, CONTACT, x, y)
+    out += beads(night, 19, t, impact, x, y)
     out += ellipse(
         x,
         y,
@@ -274,44 +277,26 @@ def dew(night):
         54,
         "url(#jade)",
         'opacity="0"',
-        op(t, [(CONTACT - 0.13, 0), (CONTACT + 0.08, 0.94), (CONTACT + 0.43, 0.34), (CONTACT + 1.43, 0)]),
+        op(t, [(impact - 0.09, 0), (impact + 0.08, 0.94), (impact + 0.43, 0.34), (impact + 1.43, 0)]),
     )
-    out += ripples(x, y, 260, 26, t, [CONTACT, CONTACT + 0.17, CONTACT + 0.43], "#b7ffd8", 0.97, 1.87, 2.6)
+    out += ripples(x, y, 260, 26, t, [impact, impact + 0.17, impact + 0.43], "#b7ffd8", 0.97, 1.87, 2.6)
     return group(out, 'data-scene="dew"')
 
 
-def messenger(latest, compact, w, horizon, sx, sy, left):
-    """最新一株的萤光从空白边缘飞起，穿过溪水，停在松针上。"""
+def highlight(latest, tour):
+    """药田复原后，短暂标出最后一个有贡献的日期。"""
     x, y, day = latest
-    nx, ny = NEEDLE
-    tx, ty = (nx - left) * sx, ny * sy
-    edge = w - (17 if compact else 21)
-    pts = [
-        (8.93, x, y),
-        (9.21, x - 1, y - 13),
-        (9.61, (x + edge) * 0.5, y - 18),
-        (9.93, edge, y - 34),
-        (10.46, edge, horizon - 35),
-        (10.94, (1691 - left) * sx, 544 * sy),
-        (11.36, (1553 - left) * sx, 339 * sy),
-        (11.88, (1280 - left) * sx, 226 * sy),
-        (12.39, tx, ty),
-    ]
-    # 老账号在一年内只有较早的记录时，沿原来的格位升空。
-    if x < w * 0.69:
-        pts[2:5] = [(9.72, x + 8, y - 28), (10.16, x - 11, (horizon + y) / 2), (10.64, x, horizon - 45)]
-        pts[5] = (10.94, (x + tx) * 0.5, 590 * sy)
-        pts[6] = (11.36, tx - 53, 431 * sy)
-        pts[7] = (11.94, tx - 26, 248 * sy)
+    s, t = tour.focus, tour.period
     corners = "M-11 -5V-11H-5M5 -11H11V-5M11 5V11H5M-5 11H-11V5"
-    focus = op(YEAR, [(8.3, 0), (8.64, 0.99), (11.92, 0.97), (12.4, 0)])
-    close = a("scale", YEAR, [(8.3, 1.61), (8.69, 0.95), (8.91, 1.09), (9.17, 1), (12, 1), (12.4, 1.28)])
-    flash = at(x, y, group(line(corners, "#ffe2a0", 2.35), 'opacity="0"', focus + close))
-    flash += star(x, y, 13, "#fffaca", 0, op(YEAR, [(8.66, 0), (8.93, 1), (9.25, 0)]))
-    body = dot(0, 0, 17, "url(#gold)") + star(0, 0, 7, "#fffcd3") + rect(-2, -2, 4, 4, "#fffed7")
-    wings = path("M-1 0Q-13 -10 -10 -3Q-9 1 -1 0M1 0Q13 -10 10 -3Q9 1 1 0", "#fffab5")
-    body += group(wings, "", cycle("scale", 0.24, [(1, 0.3), (0.86, 1.2), (1, 0.3)]))
-    flash += group(
-        body, 'opacity="0"', flypath(YEAR, pts) + op(YEAR, [(8.8, 0), (9.02, 1), (12.32, 1), (12.56, 0)])
+    focus = op(t, [(s, 0), (s + 0.34, 0.98), (s + 2.35, 0.97), (s + 2.78, 0)])
+    close = a(
+        "scale",
+        t,
+        [(s, 1.45), (s + 0.35, 0.95), (s + 0.55, 1.06), (s + 0.83, 1), (s + 2.4, 1), (s + 2.78, 1.2)],
     )
-    return group(flash, f'data-messenger="{day.stamp}"')
+    return at(
+        x,
+        y,
+        group(line(corners, "#ffe2a0", 2.35), 'opacity="0"', focus + close),
+        attr=f'data-latest="{day.stamp}"',
+    )

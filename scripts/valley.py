@@ -1,4 +1,4 @@
-"""一介凡人。把 GitHub 的匿名贡献日历绘成灵草园，只依赖 Python 标准库。"""
+"""凡人修仙。把 GitHub 的匿名贡献日历绘成灵草园，只依赖 Python 标准库。"""
 import argparse
 from base64 import b64encode
 from functools import lru_cache
@@ -288,11 +288,11 @@ def compose(days, stamp, theme, compact=False, still=False):
     animation, spirit, delays = ('','',{}) if still else snake(route(cells,cols))
     css = TYPE if still else TYPE + AIR + animation + REDUCE
     label = '月夜' if theme=='night' else '朝霞'
-    description = (f'一介凡人，CWDONG404。{label}里，青衫散修立于松下。灵草园中一株草代表一个有贡献的日子。'
+    description = (f'凡人修仙，CWDONG404。{label}里，青衫散修立于松下。灵草园中一株草代表一个有贡献的日子。'
                    f'过去一年共 {count} 次贡献，分布在 {active} 个活跃日。'
                    f'{days[0].stamp} 至 {days[-1].stamp}。GitHub 贡献快照，{stamp} 北京时间。')
     svg = [f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-labelledby="t d">
-<title id="t">一介凡人 · CWDONG404 · {label}</title><desc id="d">{description}</desc>
+<title id="t">凡人修仙 · CWDONG404 · {label}</title><desc id="d">{description}</desc>
 <defs><clipPath id="scroll"><rect width="{w}" height="{h}" rx="{16 if compact else 14}"/></clipPath>
 <linearGradient id="soil" x2="0" y2="1"><stop stop-color="{base}"/><stop offset="1" stop-color="{shade}"/></linearGradient>
 <style>{css}</style></defs>

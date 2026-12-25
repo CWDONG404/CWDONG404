@@ -1,4 +1,4 @@
-"""离线检查数据完整性、路线、移动版分段与静态回退。"""
+"""离线检查数据完整性、纸舟轨迹、移动版与静态回退。"""
 from datetime import date, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -8,6 +8,7 @@ from hashlib import sha256
 from xml.etree import ElementTree as ET
 
 import valley
+import teacup
 
 
 def fixture(length=370, mode='sparse', first=date(2025,12,21)):
@@ -23,19 +24,6 @@ def fixture(length=370, mode='sparse', first=date(2025,12,21)):
 
 
 class ValleyTests(unittest.TestCase):
-    def test_each_active_date_is_visited(self):
-        for mode in ('sparse','empty','full'):
-            for n in (365,366,370,371,372):
-                days = valley.parse(fixture(n,mode))
-                cells, cols = valley.arrange(days)
-                path = valley.route(cells,cols)
-                self.assertEqual(len(path),len(set(path)))
-                self.assertTrue(all(x2 >= x1 and (x2 == x1 or y2 == y1)
-                                    for (x1,y1),(x2,y2) in zip(path,path[1:])))
-                self.assertTrue({p for p,d in cells.items() if d.count} <= set(path))
-                self.assertTrue(all(0 <= y < 7 for x,y in path))
-                self.assertTrue(all(0 <= x < cols for x,y in cells))
-
     def test_rejects_partial_or_corrupt_snapshots(self):
         for key,value in [('date','2025-12-22'),('contributionLevel','INVALID'),
                           ('contributionCount',-5),('contributionCount',0)]:
@@ -50,54 +38,72 @@ class ValleyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             valley.parse(m)
 
-    def test_visible_days_and_herbs(self):
-        for mode in ('empty', 'sparse', 'full'):
-            days = valley.parse(fixture(372, mode))
-            cells, _ = valley.arrange(days)
-            expected = {xy:d.level for xy,d in cells.items() if d.count}
-            for theme in valley.PAL:
-                for compact in (False, True):
+    def test_glaze_is_daily_and_lights_are_from_active_days(self):
+        for mode in ('sparse', 'empty', 'full'):
+            days = valley.parse(fixture(372, mode, date(2027, 1, 10)))
+            for night in (False, True):
+                for mobile in (False, True):
                     for still in (False, True):
-                        with self.subTest(mode=mode, theme=theme, mobile=compact, still=still):
-                            svg = valley.compose(days,'2026-12-27 12:34',theme,compact,still)
-                            doc = ET.fromstring(svg)
-                            self.assertEqual('animation' in svg,not still)
-                            self.assertEqual('@keyframes' in svg,not still)
-                            self.assertIn(f'{sum(d.count for d in days)} 次贡献',svg)
-                            self.assertIn(f'{len(expected)} 个活跃日',svg)
-                            self.assertIn('2026-12-27 12:34',svg)
-                            self.assertNotIn('<script',svg)
-                            self.assertNotIn('foreignObject',svg)
-                            for link in re.findall(r'href="([^"]+)"',svg):
-                                self.assertTrue(link.startswith(('data:image/webp;base64,','#leaf')))
-                            beds = doc.findall('.//{*}svg[@class="bed"]')
-                            self.assertEqual(len(beds),2 if compact else 1)
-                            squares, herbs = set(), {}
-                            for bed in beds:
-                                left,_,width,_ = map(int,bed.get('viewBox').split())
-                                for r in bed.findall('{*}rect'):
-                                    x,y = int(r.get('x')), int(r.get('y'))
-                                    self.assertTrue(left <= x < left+width and 0 <= y < 140)
-                                    cell = (x//20,y//20)
-                                    self.assertNotIn(cell,squares)
-                                    squares.add(cell)
-                                for herb in bed.findall('{*}use'):
-                                    x,y = int(herb.get('x')), int(herb.get('y'))
-                                    self.assertTrue(left <= x < left+width and 0 <= y < 140)
-                                    cell = x//20,y//20
-                                    self.assertNotIn(cell,herbs)
-                                    level=int(herb.get('{http://www.w3.org/1999/xlink}href')[-1])
-                                    herbs[cell]=level
-                                    self.assertEqual(herb.get('fill'),valley.PAL[theme][2+level])
-                            self.assertEqual(squares,set(cells))
-                            self.assertEqual(herbs,expected)
+                        svg = valley.compose(days, '2027-12-28 08:17', night, mobile, still)
+                        doc = ET.fromstring(svg)
+                        self.assertEqual('<animate' in svg, not still)
+                        self.assertNotRegex(svg, r'<(?:a |script|foreignObject|iframe)|\son\w+=')
+                        self.assertTrue(all(h.startswith('data:image/webp;base64,')
+                                            for h in re.findall('href="([^"]+)"', svg)))
+                        self.assertIn('2027-12-28 08:17', svg)
+                        active = [i for i, d in enumerate(days) if d.count]
+                        self.assertIn(f'{sum(d.count for d in days)} 次贡献', svg)
+                        self.assertIn(f'{len(active)} 个活跃日', svg)
+                        cells = [(el.get('data-day'), int(el.get('data-count')), int(el.get('data-level')))
+                                 for el in doc.findall('.//*[@data-day]')]
+                        self.assertEqual(cells, [(str(d.stamp), d.count, d.level) for d in days])
+                        self.assertEqual([int(el.get('data-light')) for el in doc.findall('.//*[@data-light]')],
+                                         [] if still else active)
+                        self.assertEqual('data-action="leap"' in svg, not still)
+                        if still:
+                            continue
+                        for el in doc.iter():
+                            if 'keyTimes' not in el.attrib:
+                                continue
+                            times = list(map(float, el.get('keyTimes').split(';')))
+                            self.assertEqual((times[0], times[-1]), (0, 1))
+                            self.assertTrue(all(x < y for x, y in zip(times, times[1:])))
+                            self.assertEqual(len(times), len(el.get('values').split(';')))
+
+    def test_moving_window_preserves_both_banks(self):
+        self.assertEqual((teacup.BANKS[1] - teacup.BANKS[0]).days - 1, 100)
+        for shift in (-173, -100, 0, 1, 33, 95, 96, 188, 370, 730):
+            for size in (365, 366, 370, 371, 372):
+                for historical in (False, True):
+                    start = teacup.FIRST + timedelta(days=shift)
+                    days = valley.parse(fixture(size, 'full', start))
+                    if historical:
+                        days = [valley.Day(d.stamp, 0, 0) if teacup.BANKS[0] < d.stamp < teacup.BANKS[1]
+                                else d for d in days]
+                    banks = teacup.banks_in(days)
+                    pos = [teacup.light_position(i, size, banks) for i, d in enumerate(days) if d.count]
+                    self.assertEqual(sorted(set(pos)), pos)
+                    self.assertTrue(all(0 <= p <= teacup.LEFT or teacup.RIGHT <= p <= teacup.SPAN for p in pos))
+                    if shift == 0 and size == 370 and historical:
+                        self.assertEqual(banks, (95, 196))
+                        self.assertEqual(pos, [i for i, d in enumerate(days) if d.count])
+                    if shift > 95 or not historical:
+                        self.assertIsNone(banks)
+
+    def test_paper_boat_never_moves_backwards(self):
+        doc = ET.fromstring(teacup.boat(False))
+        animation = doc.find('{*}animateTransform')
+        times = [float(t)*40 for t in animation.get('keyTimes').split(';')]
+        self.assertAlmostEqual(times[2] - times[1], (5.22-4.72)/5, places=4)
+        positions = [float(v.split()[0]) for v in animation.get('values').split(';')]
+        self.assertTrue(all(x <= y for x, y in zip(positions, positions[1:])))
 
     def test_rebuild_does_not_touch_readme(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
             readme = root/'README.md'
             readme.write_text('纸上留白',encoding='utf-8')
-            garden = root/'assets'/'valley'
+            garden = root/'assets'/'teacup'
             def checksums():
                 return {p.name:sha256(p.read_bytes()).digest() for p in garden.glob('*.svg')}
             valley.build(fixture(), '2026-12-25 14:30',root)
@@ -130,10 +136,10 @@ class ValleyTests(unittest.TestCase):
                             and ('color-scheme' not in media or dark)):
                             choice=item.get('srcset')
                             break
-                    self.assertEqual(choice, './assets/valley/'+expected)
+                    self.assertEqual(choice, './assets/teacup/'+expected)
                     svg = ET.parse(valley.ROOT/choice).getroot()
                     self.assertTrue(svg.findtext('{*}title'))
-                    self.assertEqual('@keyframes' in svg.findtext('.//{*}style',''),not still)
+                    self.assertEqual(bool(svg.findall('.//{*}animate')),not still)
 
 
 if __name__ == '__main__':

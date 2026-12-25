@@ -2,6 +2,23 @@
 
 这个仓库使用普通 Git 提交和标签保留每次主页版本，不需要覆盖历史，也不需要强制推送。
 
+## 「散修志 · 百日渡」的更新与回档
+
+朱鲤与纸舟演绎 2026 年 3 月 26 日和 7 月 5 日之间的一百日留白。盏沿滚动记录 GitHub 原生贡献日历，按日期排列，每个活跃日一处金纹，四档长短取自当天等级。历史渡口移出日历后，旧桥仍保留，活跃日的灯沿两侧实桥排列。未记录的日期不会点灯。
+
+原有每日任务只读取匿名贡献汇总，使用 Python 标准库生成八张独立 SVG，分别适配昼夜、桌面与手机、动态与静帧。每张图的说明里保存日历时间范围、贡献总数和北京时间。若数据不完整，生成器停止，不覆盖旧图。
+
+恢复上一版的山谷与灵草园可在干净的工作区执行以下命令。旧画面和原画仍在仓库里。
+
+~~~powershell
+git switch main
+git pull --ff-only
+git restore --source=9a9e8819c403233b322d98def6596875541bb69b -- README.md ROLLBACK.md .github/workflows/contribution-animation.yml scripts/valley.py scripts/test_valley.py
+git add README.md ROLLBACK.md .github/workflows/contribution-animation.yml scripts/valley.py scripts/test_valley.py
+git commit -m "恢复山谷与灵草园"
+git push origin main
+~~~
+
 ## 「凡人修仙」的更新与回档
 
 主页使用一幅画卷。晨昏两幅底图和透明题字保存在 `assets/valley/art`，灵草园由 `scripts/valley.py` 按 GitHub 日历生成。每个有贡献的日期长出一株灵草，颜色与花叶形态表示当天的贡献等级。手机端按周分成两行，减少动态效果时使用静帧。

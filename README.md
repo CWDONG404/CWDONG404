@@ -9,8 +9,6 @@
 
 我是 **Dong**，做测试开发，关注 Windows 安全，也写些自己用得上的 AI 工具。
 
-文件名 `" leading.txt"` 开头的空格，Git 留住了，客户端却吞掉了。[我在 CPM-o Desktop 里怎么修的 ↗](https://github.com/OpenBMB/CPM-o-Desktop/pull/12)
-
 ## 我做的工具
 
 <p>

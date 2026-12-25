@@ -6,8 +6,9 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/contribution-animation.yml"
-      - "scripts/station.py"
-      - "scripts/test_station.py"
+      - "scripts/valley.py"
+      - "scripts/test_valley.py"
+      - "assets/valley/art/*.webp"
   schedule:
     - cron: "17 0 * * *"
 
@@ -27,25 +28,24 @@ jobs:
       - name: Check out profile repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Test the station renderer
-        run: python3 -B -m unittest discover -s scripts -p 'test_station.py' -v
+      - name: Check the scroll and the garden
+        run: python3 -B -m unittest discover -s scripts -p 'test_valley.py' -v
 
       - name: Render the public contribution calendar
         env:
           PROFILE_NAME: ${{ github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          printf '%s\n' "$GH_TOKEN" | python3 -B scripts/station.py --login "$PROFILE_NAME"
+          printf '%s\n' "$GH_TOKEN" | python3 -B scripts/valley.py --login "$PROFILE_NAME"
 
       - name: Commit updated animation
         shell: bash
         run: |
-          git add README.md assets/station/log.svg assets/station/log-mobile.svg \
-                  assets/station/log-still.svg assets/station/log-mobile-still.svg
+          git add -- assets/valley/*.svg
           if git diff --cached --quiet; then
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: refresh the observatory contribution calendar"
+          git commit -m "chore: refresh the herb garden contribution calendar"
           git push origin "HEAD:${GITHUB_REF_NAME}"

@@ -2,6 +2,23 @@
 
 这个仓库使用普通 Git 提交和标签保留每次主页版本，不需要覆盖历史，也不需要强制推送。
 
+## 「一介凡人」的更新与回档
+
+主页使用一幅画卷。晨昏两幅底图和透明题字保存在 `assets/valley/art`，灵草园由 `scripts/valley.py` 按 GitHub 日历生成。每个有贡献的日期长出一株灵草，颜色与花叶形态表示当天的贡献等级。手机端按周分成两行，减少动态效果时使用静帧。
+
+原有的定时任务只查询贡献日历的每日汇总，生成八种 SVG，保留 README 的正文。每张图的说明中都有北京时间。手动更新可以在 Actions 中运行 `Update contribution animation`。
+
+如需恢复上一版，以下提交已经去掉了旧版开头的示例段落。请先确认工作区干净。
+
+```powershell
+git switch main
+git pull --ff-only
+git restore --source=ba4c2c7959e466d6811731b01e1034c488dae7db -- README.md .github/workflows/contribution-animation.yml scripts/station.py scripts/test_station.py assets/station
+git add README.md .github/workflows/contribution-animation.yml scripts/station.py scripts/test_station.py assets/station
+git commit -m "revert: restore the previous profile and calendar"
+git push origin main
+```
+
 ## 从 404 号观测站退回钛灰掌机
 
 观测站沿用原工作流的每日计划和手动触发入口。它通过 GitHub Actions 自带的令牌读取贡献日历的每日汇总，在仓库内生成桌面、手机和对应的两张静帧。更新时只提交四张日历图片和 README 的北京时间。首页上的数字是最近一次生成时的快照。

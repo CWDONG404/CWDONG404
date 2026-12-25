@@ -1,11 +1,11 @@
-"""离线核对日历、剑尖落点、收草与复生、移动分畦和静态回退。"""
+"""离线核对日历、整行横扫与复生、移动分畦和静态回退。"""
 
 import re
 import unittest
 from datetime import date, timedelta
 from hashlib import sha256
 from itertools import pairwise
-from math import hypot, isfinite, radians, sin
+from math import hypot
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree as ET
@@ -65,9 +65,12 @@ class ValleyTests(unittest.TestCase):
             valley.parse(m)
 
     def test_pixel_sword(self):
-        self.assertEqual(len(bamboo.SPRITE), 13)
-        self.assertEqual({len(row) for row in bamboo.SPRITE}, {51})
-        self.assertEqual(bamboo.SPRITE[6][-1], "W")
+        self.assertGreaterEqual((bamboo.TIP - bamboo.GUARD) / bamboo.TIP, 0.8)
+        self.assertGreater(bamboo.LENGTH, 180)
+        for dark in (False, True):
+            art = ET.fromstring(bamboo.blade(dark))
+            self.assertEqual(art.get("data-weapon"), "青竹蜂云剑")
+            self.assertTrue(art.findall("rect"))
 
     def test_visible_days_herbs_and_single_sword(self):
         for mode in ("empty", "sparse", "full"):
@@ -143,7 +146,7 @@ class ValleyTests(unittest.TestCase):
                                 self.check_hits(root, scenes[0], beds)
 
     def check_hits(self, root, sword, beds):
-        # 从实际输出的 SVG 反解时间和位置。每次命中必须对应本畦的格心。
+        # 从最终 SVG 反算剑尖到达行末的时刻，整排同步、下一排未动。
         period = float(root.get("data-period"))
         impact = float(root.get("data-contact"))
         rest = float(root.get("data-return"))
@@ -153,28 +156,41 @@ class ValleyTests(unittest.TestCase):
         self.assertEqual(len(frames), len(times))
         self.assertLess(rest, impact)
         self.assertLess(impact, period)
-        seen = set()
-        for bed in beds:
+        tracks = {g.get("data-sweep"): g for g in root.findall(".//*[@data-sweep]")}
+        rows = {}
+        for index, bed in enumerate(beds):
             tx, ty = map(int, re.findall(r"-?\d+", bed.get("transform")))
             for plant in bed.findall("{*}g[@data-herb]"):
                 cut = float(plant.get("data-cut"))
                 grow = float(plant.get("data-regrow"))
-                local_x, local_y = map(int, re.findall(r"\d+", plant.get("transform")))
-                self.assertLess(cut + 0.105, rest)
+                x, y = map(int, re.findall(r"\d+", plant.get("transform")))
+                self.assertTrue(0 < tx + x < int(root.get("width")))
+                row = f"{index}-{y // 20}"
+                self.assertEqual(rows.setdefault(row, cut), cut)
+                trail = tracks[row]
+                self.assertEqual(cut, float(trail.get("data-strike")))
+                self.assertLess(cut + 0.24, rest)
                 self.assertLess(impact, grow)
                 self.assertLess(grow + 0.92, period)
-                j = min(range(len(times)), key=lambda i, cut=cut: abs(times[i] - cut))
-                self.assertAlmostEqual(times[j], cut, delta=0.0006)
-                self.assertNotIn(j, seen)
-                seen.add(j)
-                self.assertEqual(frames[j], (local_x + tx, local_y + ty - 8))
+                j = next(j for j, t in enumerate(times) if t > cut)
+                xa, ya = frames[j - 1]
+                xb, yb = frames[j]
+                self.assertEqual(ya, y + ty - 8)
+                self.assertEqual(yb, ya)
+                direction = int(trail.get("data-direction"))
+                self.assertGreater(direction * (xb - xa), 0)
+                edge = int(bed.get("data-right" if direction == 1 else "data-left")) * 20 + tx
+                arrive = times[j - 1] + (edge - xa) / (xb - xa) * (times[j] - times[j - 1])
+                self.assertAlmostEqual(arrive, cut, delta=0.0006)
                 opacity = plant.find('.//*[@data-stem]/{*}animate[@attributeName="opacity"]')
                 stops = [period * float(t) for t in opacity.get("keyTimes").split(";")]
                 self.assertEqual(opacity.get("values"), "1;1;0;0;1;1")
                 self.assertAlmostEqual(stops[1], cut, delta=0.0006)
+                self.assertAlmostEqual(stops[2], cut + 0.06, delta=0.0006)
                 self.assertAlmostEqual(stops[3], grow, delta=0.0006)
-                self.assertLess(stops[2], impact)
-        self.assertEqual(len(seen), len(root.findall(".//*[@data-herb]")))
+        self.assertEqual(set(tracks), set(rows))
+        self.assertEqual(len(set(rows.values())), len(rows))
+        self.assertEqual(int(root.get("data-sweeps")), len(rows))
 
     def test_latest_visible_day_instead_of_assuming_today(self):
         for delta in (0, 7, 94, 196, 357, None):
@@ -229,42 +245,48 @@ class ValleyTests(unittest.TestCase):
                         delta=0.0006,
                     )
 
-    def test_route_never_misses_or_repeats_a_day(self):
+    def test_sword_clears_only_occupied_rows(self):
         for start in (date(2025, 12, 21), date(2027, 1, 2)):
             for length in (365, 370, 372):
                 for mode in ("sparse", "empty", "full"):
                     days = valley.parse(fixture(length, mode, start))
-                    active = [d.stamp for d in days if d.count]
                     cells, cols = valley.arrange(days)
                     for compact in [True, False]:
                         mid = (cols + 1) // 2 if compact else cols
                         ranges = [(0, mid), (mid, cols)] if compact else [(0, cols)]
                         pad = 38 if compact else 44
-                        tops = [0, 202]
+                        tops = [413, 615] if compact else [569]
                         tour = bamboo.plan(cells, ranges, pad, tops, pad * 2 + 20 * mid)
-                        self.assertCountEqual(tour.cuts.keys(), active)
-                        if not active:
+                        self.assertCountEqual(tour.cuts, [d.stamp for d in days if d.count])
+                        occupied = {(col // mid, row) for (col, row), d in cells.items() if d.count}
+                        self.assertEqual([(s.bed, s.row) for s in tour.passes], sorted(occupied))
+                        if not occupied:
                             self.assertFalse(tour.passes)
                             continue
-                        self.assertEqual(max(tour.cuts, key=tour.cuts.get), active[-1])
-                        columns = {d.stamp: col for (col, row), d in cells.items()}
-                        seq = [columns[day] for day in tour.cuts]
-                        self.assertEqual(sorted(seq), seq)
-                        self.assertEqual(len(tour.cuts), len(set(tour.cuts.values())))
                         self.assertTrue(
                             tour.passes[-1].end < tour.rest < tour.contact < tour.focus < tour.period
                         )
-                        self.assertTrue(all(p.end < q.start for p, q in pairwise(tour.passes)))
+                        for p, q in pairwise(tour.passes):
+                            self.assertLess(p.end, q.start)
+                            self.assertEqual(p.direction, -q.direction)
                         for leg in tour.passes:
-                            top = 202 if leg.frames[0][2] >= 202 else 0
-                            for p, q in pairwise(leg.frames):
-                                self.assertLess(p[0], q[0])
-                                self.assertLessEqual(p[1], q[1] + 0.0001)
-                                self.assertLessEqual(abs(q[3] - p[3]) / (q[0] - p[0]), 345.01)
-                                self.assertTrue(all(isfinite(n) for n in p))
-                                y = p[2] - top
-                                handle = y - 99 * sin(radians(p[3])) * p[4]
-                                self.assertTrue(0 <= y <= 140 and 0 <= handle <= 140)
+                            self.assertTrue(leg.start < leg.entry < leg.cut < leg.end)
+                            self.assertLess(leg.cut - leg.entry, 0.5)
+                            self.assertEqual(leg.y, tops[leg.bed] + 20 * leg.row + 10)
+                            for (col, row), day in cells.items():
+                                if day.count and (col // mid, row) == (leg.bed, leg.row):
+                                    self.assertEqual(tour.cuts[day.stamp], leg.cut)
+
+    def test_ignore_empty_rows_between_occupied_rows(self):
+        cal = fixture(mode="empty")
+        for i in (0, 7, 21, 27, 369):
+            cal["weeks"][i // 7]["contributionDays"][i % 7].update(
+                contributionCount=1, contributionLevel=valley.LEVELS[1]
+            )
+        cal["totalContributions"] = 5
+        for compact, expected in [(False, ["0-0", "0-5", "0-6"]), (True, ["0-0", "0-6", "1-5"])]:
+            root = ET.fromstring(valley.compose(valley.parse(cal), "t", "night", compact))
+            self.assertEqual([n.get("data-sweep") for n in root.findall(".//*[@data-sweep]")], expected)
 
     def test_rebuild_does_not_touch_readme(self):
         with TemporaryDirectory() as folder:

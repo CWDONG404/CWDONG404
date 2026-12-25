@@ -16,7 +16,7 @@ from xml.sax.saxutils import escape
 
 import bamboo
 import breeze
-from brush import a, at, data_day, f, group, line, op, rect, star
+from brush import a, at, data_day, f, group, op, rect, star
 
 ROOT = Path(__file__).resolve().parents[1]
 LEVELS = ("NONE", "FIRST_QUARTILE", "SECOND_QUARTILE", "THIRD_QUARTILE", "FOURTH_QUARTILE")
@@ -176,7 +176,7 @@ def glyph(level, color):
 
 
 def plant(day, x, y, color, regrow, tour):
-    """剑尖命中才收起，原位留一颗种子。水波到达后长回这一天真实的花色。"""
+    """一行同时收起，水波到达后才露出新芽，长回这一天真实的花色。"""
     herb = at(-10, -18, glyph(day.level, color))
     attr = f'data-herb="{day.stamp}"'
     if not tour:
@@ -190,8 +190,8 @@ def plant(day, x, y, color, regrow, tour):
         t,
         [
             (cut, (1, 1)),
-            (cut + 0.055, (1.06, 0.49)),
-            (cut + 0.105, (0.35, 0.04)),
+            (cut + 0.037, (1.26, 0.28)),
+            (cut + 0.07, (0.3, 0.03)),
             (u, (0.36, 0.07)),
             (u + 0.18, (0.59, 0.53)),
             (u + 0.45, (1.05, 1.11)),
@@ -203,16 +203,13 @@ def plant(day, x, y, color, regrow, tour):
         "skewX",
         t,
         [
-            (cut, 0),
-            (cut + 0.075, -31),
-            (cut + 0.15, 0),
             (u, 0),
             (u + 0.21, -10),
             (u + 0.48, 5),
             (u + 0.88, 0),
         ],
     )
-    visibility = op(t, [(cut, 1), (cut + 0.09, 0), (u, 0), (u + 0.16, 1)])
+    visibility = op(t, [(cut, 1), (cut + 0.06, 0), (u, 0), (u + 0.16, 1)])
     seed = rect(
         -2,
         -8,
@@ -223,16 +220,12 @@ def plant(day, x, y, color, regrow, tour):
         op(
             t,
             [
-                (cut, 0),
-                (cut + 0.12, 0.65),
-                (cut + 0.43, 0.48),
-                (u - 0.03, 0.48),
+                (u - 0.08, 0),
                 (u + 0.07, 1),
                 (u + 0.25, 0),
             ],
         ),
     )
-    slash = line("M-8 -3L8 -15", "#fff9c8", 2.25, 0, op(t, [(cut, 0), (cut + 0.047, 0.92), (cut + 0.23, 0)]))
     light = rect(
         -11,
         -19,
@@ -245,7 +238,7 @@ def plant(day, x, y, color, regrow, tour):
     if day.level >= 2:
         light += star(6, -14, 6, "#fffac4", 0, op(t, [(u + 0.23, 0), (u + 0.43, 1), (u + 0.86, 0)]))
     flower = group(group(herb, "", unfold), 'data-stem="1"', visibility + bow)
-    return at(x + 10, y + 18, seed + light + flower + slash, attr=attr)
+    return at(x + 10, y + 18, seed + light + flower, attr=attr)
 
 
 def sprig(x, y):
@@ -327,9 +320,9 @@ def compose(days, stamp, theme, compact=False, still=False):
     effects = "" if still else breeze.gradients(night)
     timing = ""
     if tour:
-        description += "青竹蜂云剑掠过每株灵草，留种于原位。剑过之后，腰间小绿瓶一滴灵液令药园复生。"
+        description += "青竹蜂云剑出松间，一剑扫落一行灵草。剑过之后，腰间小绿瓶一滴灵液令药园复生。"
         timing = (
-            f' data-period="{tour.period}" data-return="{f(tour.rest)}"'
+            f' data-sweeps="{len(tour.passes)}" data-period="{tour.period}" data-return="{f(tour.rest)}"'
             f' data-contact="{f(tour.contact)}" data-recent="{f(tour.focus)}"'
         )
     svg = [

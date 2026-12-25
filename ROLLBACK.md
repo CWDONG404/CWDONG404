@@ -2,6 +2,23 @@
 
 这个仓库使用普通 Git 提交和标签保留每次主页版本，不需要覆盖历史，也不需要强制推送。
 
+## 从 404 号观测站退回钛灰掌机
+
+观测站沿用原工作流的每日计划和手动触发入口。它通过 GitHub Actions 自带的令牌读取贡献日历的每日汇总，在仓库内生成桌面、手机和对应的两张静帧。更新时只提交四张日历图片和 README 的北京时间。首页上的数字是最近一次生成时的快照。
+
+如需恢复掌机，在干净的工作区执行下列命令。旧掌机的素材和脚本仍保留在仓库里。恢复工作流的提交会触发一次原版生成任务。
+
+```powershell
+git switch main
+git pull --ff-only
+git restore --source=a79f27bc96b0d3560d666079a303f26a7755142a -- README.md .github/workflows/contribution-animation.yml
+git add README.md .github/workflows/contribution-animation.yml
+git commit -m "revert: restore the titanium handheld and its daily workflow"
+git push origin main
+```
+
+贡献可见性由 GitHub 个人主页的贡献设置控制。更改设置会影响后续快照，已经写进公开 Git 历史的旧图片仍可查看。
+
 ## 从黑金版退回此前的白灰版
 
 黑金版合并前的主页保存在标签 `profile-before-black-gold-20260824`。如果以后不喜欢黑金版，可以恢复这几个主页文件并创建一次普通回档提交：

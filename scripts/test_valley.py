@@ -2,7 +2,7 @@
 
 import re
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 from itertools import pairwise
 from math import hypot
@@ -300,7 +300,7 @@ class ValleyTests(unittest.TestCase):
 
             valley.build(fixture(), "2026-12-25 14:30", root)
             initial = checksums()
-            self.assertEqual(len(initial), 8)
+            self.assertEqual(len(initial), 16)
             valley.build(fixture(), "2026-12-25 14:30", root)
             self.assertEqual(checksums(), initial)
             with self.assertRaises(ValueError):
@@ -308,8 +308,69 @@ class ValleyTests(unittest.TestCase):
             self.assertEqual(checksums(), initial)
             self.assertEqual(readme.read_text(encoding="utf-8"), "纸上留白")
 
-    def test_picture_has_all_themes_and_no_outbound_links(self):
+    def test_beijing_time_boundaries_and_utc_rollover(self):
+        # UTC 前一天 21 点就是北京时间次日清晨 5 点。与机器本地时区无关。
+        for stamp, expected in [
+            ("2026-12-31T20:59:59Z", "night"),
+            ("2026-12-31T21:00:00Z", "dawn"),
+            ("2027-01-01T07:59:59+08:00", "dawn"),
+            ("2027-01-01T00:00:00Z", "day"),
+            ("2027-01-01T08:59:59Z", "day"),
+            ("2027-01-01T09:00:00Z", "dusk"),
+            ("2027-01-01T10:59:59Z", "dusk"),
+            ("2027-01-01T11:00:00Z", "night"),
+            ("2027-01-01T15:59:59Z", "night"),
+            ("2027-01-01T16:00:00Z", "night"),
+        ]:
+            moment = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+            with self.subTest(stamp=stamp):
+                self.assertEqual(valley.scene_at(moment), expected)
+                self.assertEqual(valley.scene_at(moment.astimezone(timezone(timedelta(hours=-5)))), expected)
+        with self.assertRaises(ValueError):
+            valley.scene_at(datetime(2027, 1, 1, 12))
+
+    def test_switch_preserves_text_and_matches_all_displays(self):
         document = (valley.ROOT / "README.md").read_text(encoding="utf-8")
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            readme = root / "README.md"
+            garden = root / "assets" / "valley"
+            garden.mkdir(parents=True)
+            for item in (valley.ROOT / "assets" / "valley").glob("*.svg"):
+                (garden / item.name).touch()
+            readme.write_text(document, encoding="utf-8")
+            self.check_picture(document, Path(ET.fromstring(document).find(".//img").get("src")).stem)
+            for hour, expected in [(5, "dawn"), (8, "day"), (17, "dusk"), (19, "night"), (0, "night")]:
+                moment = datetime(2027, 1, 1, hour, tzinfo=valley.BEIJING)
+                self.assertEqual(valley.switch_scene(moment, root), expected)
+                updated = readme.read_bytes()
+                self.check_picture(updated.decode(), expected)
+                self.assertEqual(valley.switch_scene(moment + timedelta(minutes=7), root), expected)
+                self.assertEqual(readme.read_bytes(), updated)
+            # 画卷之外的文本与原有换行符不能因切换而变化。
+            protected = b"<!-- example -->\r\n" + updated + b"\r\nend"
+            readme.write_bytes(protected)
+            valley.switch_scene(moment.replace(hour=8), root)
+            self.assertEqual(readme.read_bytes(), protected.replace(b"/valley/night", b"/valley/day"))
+
+    def test_switch_rejects_incomplete_inputs_without_writing(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            readme = root / "README.md"
+            data = (valley.ROOT / "README.md").read_bytes()
+            moment = datetime(2026, 12, 25, 12, tzinfo=valley.BEIJING)
+            for broken in (data * 2, data.replace(b"-mobile-still.svg", b"-still.svg"), b"no picture"):
+                readme.write_bytes(broken)
+                with self.assertRaises(ValueError):
+                    valley.switch_scene(moment, root)
+                self.assertEqual(readme.read_bytes(), broken)
+            readme.write_bytes(data)
+            with self.assertRaises(FileNotFoundError):
+                valley.switch_scene(moment, root)
+            self.assertEqual(readme.read_bytes(), data)
+
+    def check_picture(self, document, theme):
+        self.assertNotIn("prefers-color-scheme", document)
         picture = ET.fromstring(document)
         self.assertEqual(len(picture.findall("picture")), 1)
         self.assertEqual(len(picture.findall(".//img")), 1)
@@ -318,22 +379,24 @@ class ValleyTests(unittest.TestCase):
         self.assertEqual("".join(picture.itertext()).strip(), "")
         for compact in (False, True):
             for still in (False, True):
-                for dark in (False, True):
-                    expected = valley.filename("night" if dark else "dawn", compact, still)
+                with self.subTest(theme=theme, compact=compact, still=still):
+                    expected = valley.filename(theme, compact, still)
                     choice = picture.find(".//img").get("src")
                     for item in picture.findall(".//source"):
                         media = item.get("media")
                         if (
                             ("max-width" not in media or compact)
                             and ("reduced-motion" not in media or still)
-                            and ("color-scheme" not in media or dark)
                         ):
                             choice = item.get("srcset")
                             break
                     self.assertEqual(choice, "./assets/valley/" + expected)
                     svg = ET.parse(valley.ROOT / choice).getroot()
                     self.assertTrue(svg.findtext("{*}title").startswith(valley.TITLE))
+                    self.assertIn(valley.SCENES[theme], svg.findtext("{*}title"))
                     self.assertTrue(svg.findtext("{*}desc").startswith(valley.TITLE))
+                    background = svg.find("./{*}g/{*}g/{*}image")
+                    self.assertEqual(background.get("{http://www.w3.org/1999/xlink}href"), valley.art(theme))
                     ink = svg.find('.//{*}mask[@id="brush"]/{*}image')
                     self.assertEqual(ink.get("{http://www.w3.org/1999/xlink}href"), valley.art("ink"))
                     self.assertEqual(bool(svg.findall(".//{*}animate")), not still)

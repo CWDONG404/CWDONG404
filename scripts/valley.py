@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 import sys
 from base64 import b64encode
 from dataclasses import dataclass
@@ -20,6 +21,8 @@ from brush import a, at, data_day, f, group, op, rect, star
 
 ROOT = Path(__file__).resolve().parents[1]
 TITLE = "丙等天才"
+BEIJING = timezone(timedelta(hours=8))
+SCENES = {"dawn": "朝霞", "day": "白昼", "dusk": "黄昏", "night": "月夜"}
 LEVELS = ("NONE", "FIRST_QUARTILE", "SECOND_QUARTILE", "THIRD_QUARTILE", "FOURTH_QUARTILE")
 QUERY = """query($login: String!) {
   user(login: $login) {
@@ -98,6 +101,8 @@ ART = ROOT / "assets" / "valley" / "art"
 MONTHS = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"]
 PAL = {
     "dawn": ("#102e2c", "#163b34", "#23483e", "#7fca89", "#4bdcc0", "#ffcd57", "#ff7956"),
+    "day": ("#0b3941", "#0e4142", "#205252", "#99df82", "#57e3d1", "#ffda5b", "#ff8053"),
+    "dusk": ("#211f34", "#30263a", "#47354b", "#92d890", "#55dfcd", "#ffd372", "#ff7755"),
     "night": ("#051e29", "#092836", "#123747", "#7fd398", "#54dcd3", "#ffda67", "#ff7952"),
 }
 TYPE = """text{font-family:"Songti SC","STSong","SimSun","Noto Serif CJK SC",serif}
@@ -119,10 +124,14 @@ def lettering(x, y, s, size, ink, face="", weight=500, anchor="start", spacing=0
     )
 
 
-def inscribe(night, compact):
-    # 题字以透明度蒙版着墨。山色和月色各用一种墨色，不用客户端安装书法字体。
-    ink = "#fff1cd" if night else "#183632"
-    accent = "#efce96" if night else "#674f3a"
+def inscribe(theme, compact):
+    # 同一份笔迹以透明度蒙版着墨，分别适配四种天色。
+    ink, accent = {
+        "dawn": ("#183632", "#674f3a"),
+        "day": ("#0a3040", "#205067"),
+        "dusk": ("#fff0ce", "#ffcd98"),
+        "night": ("#fff1cd", "#efce96"),
+    }[theme]
     x, y, scale = (325, 70, 0.93) if compact else (107, 90, 1)
     return f'''<g transform="translate({x} {y}) scale({scale})">
 <defs><mask id="brush" x="0" y="0" width="614" height="206" maskUnits="userSpaceOnUse" style="mask-type:alpha">
@@ -143,16 +152,15 @@ xlink:href="{art("ink")}"/>
 
 
 def landscape(theme, w, horizon, compact, still):
-    night = theme == "night"
     left, width = (267, 1586) if compact else (0, 1923)
     base = PAL[theme][0]
-    air = "" if still else group(breeze.air(night), 'class="event"')
+    air = "" if still else group(breeze.air(theme), 'class="event"')
     return f'''<g transform="scale({f(w / width)} {f(horizon / 818)}) translate(-{left} 0)">
 <defs><linearGradient id="edge" x2="0" y2="1"><stop stop-color="{base}" stop-opacity="0"/>
 <stop offset=".45" stop-color="{base}" stop-opacity=".3"/><stop offset=".93" stop-color="{base}" stop-opacity=".97"/><stop offset="1" stop-color="{base}"/></linearGradient></defs>
 <image width="1923" height="818" preserveAspectRatio="none"
 xlink:href="{art(theme)}"/>
-{air}{inscribe(night, compact)}
+{air}{inscribe(theme, compact)}
 <rect x="0" y="687" width="1923" height="131" fill="url(#edge)"/><rect y="814" width="1923" height="5" fill="{base}"/></g>'''
 
 
@@ -309,7 +317,7 @@ def compose(days, stamp, theme, compact=False, still=False):
     horizon = round(w * 818 / width)
     h = horizon + (500 if compact else 249)
     css = TYPE if still else TYPE + REDUCE
-    label = "月夜" if night else "朝霞"
+    label = SCENES[theme]
     description = (
         f"{TITLE}，CWDONG404。{label}里，青衫散修立于松下。灵草园一格一天，一株草代表一个有贡献的日子。"
         f"从青芽至朱花，依次对应 GitHub 的四个贡献等级。"
@@ -318,7 +326,7 @@ def compose(days, stamp, theme, compact=False, still=False):
     )
     tops = [horizon + (95 + row * 202 if compact else 81) for row in range(len(ranges))]
     tour = bamboo.plan(cells, ranges, pad, tops, w) if active and not still else None
-    effects = "" if still else breeze.gradients(night)
+    effects = "" if still else breeze.gradients(theme)
     timing = ""
     if tour:
         description += "青竹蜂云剑出松间，一剑扫落一行灵草。剑过之后，腰间小绿瓶一滴灵液令药园复生。"
@@ -341,6 +349,10 @@ def compose(days, stamp, theme, compact=False, still=False):
     title = "#fff0c5"
     grey = "#bdd5c7" if not night else "#b8d6de"
     muted = "#97bdaa" if not night else "#94b8c3"
+    if theme == "dusk":
+        grey, muted = "#eed6ca", "#c5a8b4"
+    elif theme == "day":
+        grey, muted = "#c9eae2", "#a3cfc5"
     svg.append(sprig(pad, top - 29))
     svg.append(lettering(pad + 51, top, "灵草园", 33, title, "brush", 700, spacing=4))
     recent_day = None if still else next((d for d in reversed(days) if d.count), None)
@@ -412,11 +424,49 @@ def filename(theme, compact, still=False):
     return theme + ("-mobile" if compact else "") + ("-still" if still else "") + ".svg"
 
 
+def scene_at(moment):
+    """在执行时取北京时间。排队延迟跨过下一时段时直接显示新景。"""
+    if moment.utcoffset() is None:
+        raise ValueError("必须传入带时区的时间")
+    hour = moment.astimezone(BEIJING).hour
+    if 5 <= hour < 8:
+        return "dawn"
+    if 8 <= hour < 17:
+        return "day"
+    if 17 <= hour < 19:
+        return "dusk"
+    return "night"
+
+
+def switch_scene(moment, root=ROOT):
+    """仅切换四个已知图片路径，保留题字、替代文本以及画卷外的内容。"""
+    theme = scene_at(moment)
+    readme = root / "README.md"
+    original = readme.read_bytes().decode("utf-8")
+    sources = re.compile(r'(\b(?:src|srcset)="\./assets/valley/)([^"]+)(?=")')
+    names = sorted(name for _, name in sources.findall(original))
+
+    def variants(scene):
+        return sorted(filename(scene, mobile, still) for mobile in (False, True) for still in (False, True))
+
+    if not any(names == variants(scene) for scene in SCENES):
+        raise ValueError("主页应恰好引用同一时段的四个版本，已保留原文件")
+    target = variants(theme)
+    for name in target:
+        if not (root / "assets" / "valley" / name).is_file():
+            raise FileNotFoundError(name)
+    if names != target:
+        paths = dict(zip(names, target))
+        updated = sources.sub(lambda m: m[1] + paths[m[2]], original)
+        readme.write_bytes(updated.encode("utf-8"))
+    return theme
+
+
 def build(calendar, stamp, root=ROOT):
     days = parse(calendar)
     target = root / "assets" / "valley"
     results = {}
-    for theme in ("dawn", "night"):
+    for theme in SCENES:
         for compact in (False, True):
             for still in (False, True):
                 name = filename(theme, compact, still)
@@ -431,9 +481,15 @@ def build(calendar, stamp, root=ROOT):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--switch", action="store_true", help="仅按当前北京时间切换首页，不请求贡献数据")
     group.add_argument("--login", help="GitHub 账号，通过标准输入接收 Actions 令牌")
     group.add_argument("--calendar", type=Path, help="仅含日期、次数和等级的 contributionCalendar JSON")
     args = parser.parse_args()
+    if args.switch:
+        now = datetime.now(BEIJING)
+        theme = switch_scene(now)
+        print(f"{now:%Y-%m-%d %H:%M} UTC+8 | {SCENES[theme]}")
+        return
     if args.calendar:
         data = json.loads(args.calendar.read_text(encoding="utf-8"))
     else:
@@ -441,7 +497,7 @@ def main():
         if not token:
             raise SystemExit("缺少 GitHub Actions 令牌")
         data = calendar_for(args.login, token)
-    stamp = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d %H:%M")
+    stamp = datetime.now(BEIJING).strftime("%Y-%m-%d %H:%M")
     build(data, stamp)
     days = parse(data)
     print(

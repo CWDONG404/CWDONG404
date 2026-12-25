@@ -2,7 +2,9 @@
 
 这个仓库使用普通 Git 提交和标签保留每次主页版本，不需要覆盖历史，也不需要强制推送。
 
-## 「凡人修仙 · 青竹蜂云剑」的更新与回档
+## 「丙等天才 · 青竹蜂云剑」的更新与回档
+
+「丙等天才」的笔迹保存在 `assets/valley/art/ink.webp` 的透明通道中。朝霞用松墨色，月夜用暖白色。题字随画卷内嵌，访客无需安装字体。
 
 一格一天，每列从周日开始，手机分两畦。青芽、碧叶、金花和朱花依次对应 GitHub 的四档贡献等级。生成器只读取贡献日历汇总，无需保存仓库名称。
 
@@ -13,7 +15,7 @@
 要回到上一版，先确认工作区干净，再执行以下命令。
 
 ~~~powershell
-$source = '7071ac60234055889ae23bf54a4d36e3d9cbeb69'
+$source = '4c1dfd781570a2dac8f9e5b044e0045bfdda33b5'
 git switch main
 git pull --ff-only
 git restore --source=$source --staged --worktree -- README.md ROLLBACK.md .github/workflows/contribution-animation.yml scripts/valley.py scripts/test_valley.py scripts/bamboo.py assets/valley

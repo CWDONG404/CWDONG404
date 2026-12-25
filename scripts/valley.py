@@ -1,4 +1,4 @@
-"""凡人修仙。把 GitHub 的匿名贡献日历绘成灵草园，只依赖 Python 标准库。"""
+"""把 GitHub 的匿名贡献日历绘成灵草园，只依赖 Python 标准库。"""
 
 import argparse
 import json
@@ -19,6 +19,7 @@ import breeze
 from brush import a, at, data_day, f, group, op, rect, star
 
 ROOT = Path(__file__).resolve().parents[1]
+TITLE = "丙等天才"
 LEVELS = ("NONE", "FIRST_QUARTILE", "SECOND_QUARTILE", "THIRD_QUARTILE", "FOURTH_QUARTILE")
 QUERY = """query($login: String!) {
   user(login: $login) {
@@ -125,7 +126,7 @@ def inscribe(night, compact):
     x, y, scale = (325, 70, 0.93) if compact else (107, 90, 1)
     return f'''<g transform="translate({x} {y}) scale({scale})">
 <defs><mask id="brush" x="0" y="0" width="614" height="206" maskUnits="userSpaceOnUse" style="mask-type:alpha">
-<image x="0" y="0" width="614" height="206" preserveAspectRatio="none"
+<image x="-14" y="-3" width="632" height="212" preserveAspectRatio="xMidYMid meet"
 xlink:href="{art("ink")}"/>
 </mask></defs>
 <rect width="614" height="206" fill="{ink}" mask="url(#brush)"/>
@@ -310,7 +311,7 @@ def compose(days, stamp, theme, compact=False, still=False):
     css = TYPE if still else TYPE + REDUCE
     label = "月夜" if night else "朝霞"
     description = (
-        f"凡人修仙，CWDONG404。{label}里，青衫散修立于松下。灵草园一格一天，一株草代表一个有贡献的日子。"
+        f"{TITLE}，CWDONG404。{label}里，青衫散修立于松下。灵草园一格一天，一株草代表一个有贡献的日子。"
         f"从青芽至朱花，依次对应 GitHub 的四个贡献等级。"
         f"过去一年共 {count} 次贡献，分布在 {active} 个活跃日。"
         f"{days[0].stamp} 至 {days[-1].stamp}。GitHub 贡献快照，{stamp} 北京时间。"
@@ -327,7 +328,7 @@ def compose(days, stamp, theme, compact=False, still=False):
         )
     svg = [
         f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{w}" height="{h}" viewBox="0 0 {w} {h}" role="img" aria-labelledby="t d"{timing}>
-<title id="t">凡人修仙 · CWDONG404 · {label}</title><desc id="d">{description}</desc>
+<title id="t">{TITLE} · CWDONG404 · {label}</title><desc id="d">{description}</desc>
 <defs><clipPath id="scroll"><rect width="{w}" height="{h}" rx="{16 if compact else 14}"/></clipPath>
 <linearGradient id="soil" x2="0" y2="1"><stop stop-color="{base}"/><stop offset="1" stop-color="{shade}"/></linearGradient>
 <style>{css}</style>{effects}</defs>

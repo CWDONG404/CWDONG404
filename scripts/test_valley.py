@@ -314,7 +314,7 @@ class ValleyTests(unittest.TestCase):
         self.assertEqual(len(picture.findall("picture")), 1)
         self.assertEqual(len(picture.findall(".//img")), 1)
         self.assertFalse(picture.findall(".//a"))
-        self.assertTrue(picture.find(".//img").get("alt"))
+        self.assertTrue(picture.find(".//img").get("alt", "").startswith(valley.TITLE))
         self.assertEqual("".join(picture.itertext()).strip(), "")
         for compact in (False, True):
             for still in (False, True):
@@ -332,7 +332,10 @@ class ValleyTests(unittest.TestCase):
                             break
                     self.assertEqual(choice, "./assets/valley/" + expected)
                     svg = ET.parse(valley.ROOT / choice).getroot()
-                    self.assertTrue(svg.findtext("{*}title"))
+                    self.assertTrue(svg.findtext("{*}title").startswith(valley.TITLE))
+                    self.assertTrue(svg.findtext("{*}desc").startswith(valley.TITLE))
+                    ink = svg.find('.//{*}mask[@id="brush"]/{*}image')
+                    self.assertEqual(ink.get("{http://www.w3.org/1999/xlink}href"), valley.art("ink"))
                     self.assertEqual(bool(svg.findall(".//{*}animate")), not still)
 
 

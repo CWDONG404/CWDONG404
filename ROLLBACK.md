@@ -2,6 +2,26 @@
 
 这个仓库使用普通 Git 提交和标签保留每次主页版本，不需要覆盖历史，也不需要强制推送。
 
+## 「凡人修仙 · 松间剑鹤」的更新与回档
+
+主页沿用最初的山谷、题字和灵草园。每格一天，每列从周日开始，手机分两畦。青芽、碧叶、金花和朱花依次对应 GitHub 的四档贡献等级。每次生成都读取 GitHub 提供的日历汇总，无需保存仓库名称。
+
+约第 5 秒，腰间小瓶凝成的露珠落入池中。水纹和花期依据同一个波心、距离和速度计算。约第 9 秒，最近一株灵草旁的金萤飞上松梢，画面显示这一天的日期和次数。七十二柄飞剑对应最近七十二个日历日，有贡献的日子带金穗，剑光化鹤时相应的羽尖也呈金色。主场景每 52 秒循环，凝露每 26 秒一次。系统偏好减少动态效果时，主页选用独立静帧。
+
+运行 `python -B -m unittest discover -s scripts -p test_valley.py -v` 可离线检查。每日任务只更新 `assets/valley/*.svg`，可在 Actions 中手动运行 `Update contribution animation`。
+
+要回到没有剑鹤的山谷原版，确认工作区干净后执行下面的命令。若想恢复茶盏版，将第一行的提交号换成 `9e6c390cb813fed8af17b4359e9aecf0da654468` 即可。
+
+~~~powershell
+$source = '9a9e8819c403233b322d98def6596875541bb69b'
+git switch main
+git pull --ff-only
+git restore --source=$source -- README.md ROLLBACK.md .github/workflows/contribution-animation.yml scripts/valley.py scripts/test_valley.py assets/valley
+git add README.md ROLLBACK.md .github/workflows/contribution-animation.yml scripts/valley.py scripts/test_valley.py assets/valley
+git commit -m "恢复此前的个人主页和贡献日历"
+git push origin main
+~~~
+
 ## 「散修志 · 百日渡」的更新与回档
 
 朱鲤与纸舟演绎 2026 年 3 月 26 日和 7 月 5 日之间的一百日留白。盏沿滚动记录 GitHub 原生贡献日历，按日期排列，每个活跃日一处金纹，四档长短取自当天等级。历史渡口移出日历后，旧桥仍保留，活跃日的灯沿两侧实桥排列。未记录的日期不会点灯。

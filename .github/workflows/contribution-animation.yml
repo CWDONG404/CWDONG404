@@ -7,11 +7,11 @@ on:
     paths:
       - ".github/workflows/contribution-animation.yml"
       - "scripts/valley.py"
-      - "scripts/test_valley.py"
-      - "scripts/teacup.py"
-      - "scripts/carp.py"
       - "scripts/brush.py"
-      - "assets/teacup/art/*.webp"
+      - "scripts/breeze.py"
+      - "scripts/sword_crane.py"
+      - "scripts/test_valley.py"
+      - "assets/valley/art/*.webp"
   schedule:
     - cron: "17 0 * * *"
 
@@ -31,7 +31,7 @@ jobs:
       - name: Check out profile repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Check the boat and the calendar
+      - name: Check the scroll and the garden
         run: python3 -B -m unittest discover -s scripts -p 'test_valley.py' -v
 
       - name: Render the public contribution calendar
@@ -44,11 +44,11 @@ jobs:
       - name: Commit updated animation
         shell: bash
         run: |
-          git add -- assets/teacup/*.svg
+          git add -- assets/valley/*.svg
           if git diff --cached --quiet; then
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: refresh the teacup contribution calendar"
+          git commit -m "chore: refresh the herb garden contribution calendar"
           git push origin "HEAD:${GITHUB_REF_NAME}"

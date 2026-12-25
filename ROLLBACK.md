@@ -2,6 +2,31 @@
 
 这个仓库使用普通 Git 提交和标签保留每次主页版本，不需要覆盖历史，也不需要强制推送。
 
+## 北京时间四景
+
+所有访客看到同一时段的山谷。电脑和手机各有动画与静帧，浏览器根据 900 像素的宽度分界和「减少动态效果」选择版本。网站和系统的深浅主题不参与选景。
+
+| 北京时间 | 画面 | 文件前缀 |
+| --- | --- | --- |
+| 05:00 至 08:00 前 | 朝霞与晨雾 | `dawn` |
+| 08:00 至 17:00 前 | 晴空与云海 | `day` |
+| 17:00 至 19:00 前 | 夕阳与晚霞 | `dusk` |
+| 19:00 至次日 05:00 前 | 月色与萤火 | `night` |
+
+`Update contribution animation` 在每段开始时运行，7 分钟后复查。任务按执行时的北京时间更新 README 中的四个图片路径。同一时段重复执行不会产生切景提交。GitHub Actions 可能排队，已打开的主页需要刷新才能看到变化。
+
+每日 08:17、手动运行或合并生成器和原画改动时，工作流还会读取贡献汇总并重建 16 张 SVG。切景先使用仓库中已有的画面，查询日历失败仍可切换。缺图或主页引用不完整时，脚本停止写入。PR 只运行检查，合并到 `main` 后由机器人发布。
+
+在仓库根目录执行 `python -B -m unittest discover -s scripts -p test_valley.py -v` 可离线核对时段、画面及灵草园。执行 `python -B scripts/valley.py --switch` 可按当前北京时间更新本地 README。
+
+如需恢复按设备深浅主题选图，请从最新的 `main` 建立回退分支，执行以下命令并通过 PR 合并。保留当前日历快照和新原画，原有生成器只会继续刷新朝霞和月夜。
+
+~~~powershell
+git switch -c revert/device-theme
+git restore --source=52fbef768a5989623a7872f9f5bc177229118c21 -- README.md .github/workflows/contribution-animation.yml scripts/valley.py scripts/breeze.py scripts/test_valley.py
+python -B -m unittest discover -s scripts -p test_valley.py -v
+~~~
+
 ## 「丙等天才 · 青竹蜂云剑」的更新与回档
 
 「丙等天才」的笔迹保存在 `assets/valley/art/ink.webp` 的透明通道中。朝霞用松墨色，月夜用暖白色。题字随画卷内嵌，访客无需安装字体。

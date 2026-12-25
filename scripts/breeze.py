@@ -27,8 +27,8 @@ from brush import (
 LANDING = (973, 792)
 
 
-def gradients(night):
-    steam = "#acf5ff" if night else "#fff9e7"
+def gradients(theme):
+    steam = {"dawn": "#fff9e7", "day": "#eaffff", "dusk": "#ffc5a3", "night": "#acf5ff"}[theme]
     return (
         grad("gold", [(0, "#fff6b9", 1), (0.28, "#ffcf67", 0.65), (1, "#ff8b19", 0)], radial=True)
         + grad(
@@ -40,11 +40,14 @@ def gradients(night):
     )
 
 
-def air(night):
+def air(theme):
     """瀑布分段落水，沿原河道行进。灯、岚、萤火彼此错相。"""
-    spark = "#cdfff7" if night else "#fff6db"
-    out = glow(1699, 408, 60 if night else 38, "gold", 0.81, 4.32)
-    out += glow(1824, 402, 49, "gold", 0.43, 6.14, 1.75)
+    night = theme == "night"
+    spark = {"dawn": "#fff6db", "day": "#f1ffff", "dusk": "#ffcb87", "night": "#cdfff7"}[theme]
+    out = ""
+    if theme != "day":
+        out += glow(1699, 408, 60 if night else 38, "gold", 0.81, 4.32)
+        out += glow(1824, 402, 49, "gold", 0.43, 6.14, 1.75)
     out += glow(1412, 477, 37, "jade", 0.79, 3.77)
     falls = [
         ("M1102 407Q1078 409 1075 424L1070 533", 3.2, 73, 0.98),
@@ -101,6 +104,8 @@ def air(night):
             cycle("opacity", period, [0.03, 0.96, 0.03], phase)
             + cycle("translate", period, [(-8, 0), (7, 0), (-8, 0)], phase),
         )
+    if theme == "day":
+        return out
     for i, (x, y) in enumerate(
         [
             (1560, 628),

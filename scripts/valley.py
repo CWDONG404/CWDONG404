@@ -438,8 +438,8 @@ def scene_at(moment):
     return "night"
 
 
-def switch_scene(moment, root=ROOT):
-    """仅切换四个已知图片路径，保留题字、替代文本以及画卷外的内容。"""
+def scene_change(moment, root=ROOT):
+    """预检四个图片路径。返回新内容或 None，不写入工作区。"""
     theme = scene_at(moment)
     readme = root / "README.md"
     original = readme.read_bytes().decode("utf-8")
@@ -455,11 +455,40 @@ def switch_scene(moment, root=ROOT):
     for name in target:
         if not (root / "assets" / "valley" / name).is_file():
             raise FileNotFoundError(name)
-    if names != target:
-        paths = dict(zip(names, target))
-        updated = sources.sub(lambda m: m[1] + paths[m[2]], original)
-        readme.write_bytes(updated.encode("utf-8"))
+    if names == target:
+        return theme, None
+    paths = dict(zip(names, target))
+    return theme, sources.sub(lambda m: m[1] + paths[m[2]], original)
+
+
+def switch_scene(moment, root=ROOT):
+    """仅切换图片，保留题字、替代文本和原有换行符。"""
+    theme, updated = scene_change(moment, root)
+    if updated is not None:
+        (root / "README.md").write_bytes(updated.encode("utf-8"))
     return theme
+
+
+def calendar_due(moment, root=ROOT):
+    """16 张画卷共用同一快照。比较最近一次应刷新的北京时间，允许错过整次调度。"""
+    now = moment.astimezone(BEIJING)
+    deadline = now.replace(hour=8, minute=17, second=0, microsecond=0)
+    if now < deadline:
+        deadline -= timedelta(days=1)
+    with (root / "assets" / "valley" / "day.svg").open(encoding="utf-8") as src:
+        header = src.read(2048)
+    match = re.search(r"贡献快照，(\d{4}-\d\d-\d\d \d\d:\d\d) 北京时间", header)
+    if not match:
+        raise ValueError("画卷缺少贡献快照时间")
+    snapshot = datetime.strptime(match[1], "%Y-%m-%d %H:%M").replace(tzinfo=BEIJING)
+    return snapshot < deadline
+
+
+def pending_updates(moment, root=ROOT):
+    """只看当前实况，不依赖 GitHub 使用哪条 cron 唤醒任务。"""
+    _, changed = scene_change(moment, root)
+    refresh = calendar_due(moment, root)
+    return changed is not None or refresh, refresh
 
 
 def build(calendar, stamp, root=ROOT):
@@ -481,10 +510,16 @@ def build(calendar, stamp, root=ROOT):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--plan", action="store_true", help="只读检查是否需要发布和更新贡献快照")
     group.add_argument("--switch", action="store_true", help="仅按当前北京时间切换首页，不请求贡献数据")
     group.add_argument("--login", help="GitHub 账号，通过标准输入接收 Actions 令牌")
     group.add_argument("--calendar", type=Path, help="仅含日期、次数和等级的 contributionCalendar JSON")
     args = parser.parse_args()
+    if args.plan:
+        publish, calendar = pending_updates(datetime.now(BEIJING))
+        print("publish=" + str(publish).lower())
+        print("calendar=" + str(calendar).lower())
+        return
     if args.switch:
         now = datetime.now(BEIJING)
         theme = switch_scene(now)

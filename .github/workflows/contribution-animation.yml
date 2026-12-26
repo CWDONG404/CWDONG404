@@ -15,11 +15,10 @@ on:
       - "scripts/test_valley.py"
       - "assets/valley/art/*.webp"
   schedule:
-    # 整点切换，7 分钟后复查。重复运行没有变化时不提交。
-    - cron: "0,7 5,8,17,19 * * *"
-      timezone: "Asia/Shanghai"
-    - cron: "17 8 * * *"
-      timezone: "Asia/Shanghai"
+    # GitHub 默认 UTC。北京时间 05、08、17、19 点及各自第 7 分钟。
+    - cron: "0,7 0,9,11,21 * * *"
+    # 错峰补查，覆盖每日 08:17。任何一次调度都可以接手错过的更新。
+    - cron: "17,37,57 * * * *"
 
 permissions:
   contents: read
@@ -32,18 +31,28 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 6
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
     steps:
       - name: Check out profile repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      - name: Check for a missing switch or calendar refresh
+        id: plan
+        shell: bash
+        run: python3 -B scripts/valley.py --plan | tee -a "$GITHUB_OUTPUT"
+
       - name: Check the scroll and the garden
+        if: github.event_name != 'schedule' || steps.plan.outputs.publish == 'true'
         run: python3 -B -m unittest discover -s scripts -p 'test_valley.py' -v
 
   generate:
     needs: check
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+      (github.event_name != 'schedule' || needs.check.outputs.publish == 'true')
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -55,6 +64,7 @@ jobs:
           ref: main
 
       - name: Switch the landscape using Beijing time
+        id: scene
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -64,10 +74,11 @@ jobs:
             git commit -m "chore: switch the valley scene for Beijing time"
             git push origin HEAD:main
           fi
+          python3 -B scripts/valley.py --plan >> "$GITHUB_OUTPUT"
 
       - name: Render the public contribution calendar
         id: calendar
-        if: github.event_name != 'schedule' || github.event.schedule == '17 8 * * *'
+        if: github.event_name != 'schedule' || steps.scene.outputs.calendar == 'true'
         env:
           PROFILE_NAME: ${{ github.repository_owner }}
           GH_TOKEN: ${{ github.token }}

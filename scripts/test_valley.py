@@ -353,6 +353,48 @@ class ValleyTests(unittest.TestCase):
             valley.switch_scene(moment.replace(hour=8), root)
             self.assertEqual(readme.read_bytes(), protected.replace(b"/valley/night", b"/valley/day"))
 
+    def test_calendar_due_uses_last_beijing_deadline(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            garden = root / "assets" / "valley"
+            garden.mkdir(parents=True)
+            day = garden / "day.svg"
+            days = valley.parse(fixture())
+            day.write_text(valley.compose(days, "2026-12-31 23:57", "day"), encoding="utf-8")
+            deadline = datetime(2027, 1, 1, 0, 17, tzinfo=timezone.utc)
+            self.assertFalse(valley.calendar_due(deadline - timedelta(seconds=1), root))
+            self.assertTrue(valley.calendar_due(deadline, root))
+            self.assertTrue(valley.calendar_due(deadline + timedelta(hours=4), root))
+            day.write_text(valley.compose(days, "2027-01-01 08:17", "day"), encoding="utf-8")
+            self.assertFalse(valley.calendar_due(deadline, root))
+            self.assertFalse(valley.calendar_due(deadline + timedelta(hours=23), root))
+            self.assertTrue(valley.calendar_due(deadline + timedelta(days=1), root))
+
+    def test_delayed_jobs_catch_up_without_replaying_or_writing_on_probe(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            readme = root / "README.md"
+            readme.write_bytes((valley.ROOT / "README.md").read_bytes())
+            valley.build(fixture(), "2026-12-25 23:57", root)
+            start = datetime(2026, 12, 26, tzinfo=valley.BEIJING)
+            valley.switch_scene(start, root)
+            previous = readme.read_bytes()
+            self.assertEqual(valley.pending_updates(start, root), (False, False))
+            self.assertEqual(valley.pending_updates(start.replace(hour=5, minute=7), root), (True, False))
+            # 模拟错过清晨的全部任务且日历刷新也没有触发。
+            late = start.replace(hour=8, minute=54)
+            self.assertEqual(valley.pending_updates(late, root), (True, True))
+            self.assertEqual(readme.read_bytes(), previous)
+            self.assertEqual(valley.switch_scene(late, root), "day")
+            self.assertEqual(valley.pending_updates(late, root), (True, True))
+            valley.build(fixture(), "2026-12-26 08:54", root)
+            self.assertEqual(valley.pending_updates(late, root), (False, False))
+            for hour in (17, 19):
+                now = start.replace(hour=hour, minute=37)
+                self.assertEqual(valley.pending_updates(now, root), (True, False))
+                valley.switch_scene(now, root)
+                self.assertEqual(valley.pending_updates(now, root), (False, False))
+
     def test_switch_rejects_incomplete_inputs_without_writing(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)

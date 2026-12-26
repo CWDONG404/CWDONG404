@@ -1,4 +1,4 @@
-name: Update contribution animation
+name: Update contribution calendar
 
 on:
   workflow_dispatch:
@@ -14,11 +14,10 @@ on:
       - "scripts/bamboo.py"
       - "scripts/test_valley.py"
       - "assets/valley/art/*.webp"
+      - "worker/**"
   schedule:
-    # GitHub 默认 UTC。北京时间 05、08、17、19 点及各自第 7 分钟。
-    - cron: "0,7 0,9,11,21 * * *"
-    # 错峰补查，覆盖每日 08:17。任何一次调度都可以接手错过的更新。
-    - cron: "17,37,57 * * * *"
+    # UTC 00:17 即北京时间 08:17。若延迟、漏跑或查询失败，后续每 3 小时再检查。
+    - cron: "17 */3 * * *"
 
 permissions:
   contents: read
@@ -32,66 +31,68 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     outputs:
-      publish: ${{ steps.plan.outputs.publish }}
+      calendar: ${{ steps.plan.outputs.calendar }}
     steps:
       - name: Check out profile repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Check for a missing switch or calendar refresh
+      - name: Check the last successful calendar snapshot
         id: plan
         shell: bash
         run: python3 -B scripts/valley.py --plan | tee -a "$GITHUB_OUTPUT"
 
-      - name: Check the scroll and the garden
-        if: github.event_name != 'schedule' || steps.plan.outputs.publish == 'true'
-        run: python3 -B -m unittest discover -s scripts -p 'test_valley.py' -v
+      - name: Test changes without publish permissions
+        if: github.event_name == 'pull_request'
+        run: |
+          python3 -B -m unittest discover -s scripts -p 'test_valley.py' -v
+          node --test worker/test/*.test.mjs
 
   generate:
     needs: check
     if: >-
       github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
-      (github.event_name != 'schedule' || needs.check.outputs.publish == 'true')
+      (github.event_name != 'schedule' || needs.check.outputs.calendar == 'true')
     permissions:
       contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
-      - name: Check out the latest published scene
+      - name: Check out the latest main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
 
-      - name: Switch the landscape using Beijing time
-        id: scene
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          python3 -B scripts/valley.py --switch
-          git add -- README.md
-          if ! git diff --cached --quiet; then
-            git commit -m "chore: switch the valley scene for Beijing time"
-            git push origin HEAD:main
-          fi
-          python3 -B scripts/valley.py --plan >> "$GITHUB_OUTPUT"
+      - name: Recheck after checkout to avoid duplicate updates
+        id: latest
+        run: python3 -B scripts/valley.py --plan >> "$GITHUB_OUTPUT"
 
       - name: Render the public contribution calendar
         id: calendar
-        if: github.event_name != 'schedule' || steps.scene.outputs.calendar == 'true'
+        if: github.event_name != 'schedule' || steps.latest.outputs.calendar == 'true'
         env:
           PROFILE_NAME: ${{ github.repository_owner }}
           GH_TOKEN: ${{ github.token }}
         run: |
           printf '%s\n' "$GH_TOKEN" | python3 -B scripts/valley.py --login "$PROFILE_NAME"
 
-      - name: Commit updated animation
+      - name: Validate newly generated images and the Worker
+        if: steps.calendar.outcome == 'success'
+        run: |
+          python3 -B -m unittest discover -s scripts -p 'test_valley.py' -v
+          node --test worker/test/*.test.mjs
+          node worker/scripts/stage.mjs
+
+      - name: Publish the complete calendar in one commit
         if: steps.calendar.outcome == 'success'
         shell: bash
         run: |
-          git add -- assets/valley/*.svg
+          git add -- assets/valley/*.svg assets/valley/snapshot.json
           if git diff --cached --quiet; then
             exit 0
           fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "chore: refresh the herb garden contribution calendar"
           git push origin HEAD:main

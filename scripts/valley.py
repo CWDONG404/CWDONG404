@@ -8,6 +8,7 @@ from base64 import b64encode
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from functools import lru_cache
+from hashlib import sha256
 from pathlib import Path
 from time import sleep
 from urllib.error import URLError
@@ -424,71 +425,47 @@ def filename(theme, compact, still=False):
     return theme + ("-mobile" if compact else "") + ("-still" if still else "") + ".svg"
 
 
-def scene_at(moment):
-    """在执行时取北京时间。排队延迟跨过下一时段时直接显示新景。"""
-    if moment.utcoffset() is None:
-        raise ValueError("必须传入带时区的时间")
-    hour = moment.astimezone(BEIJING).hour
-    if 5 <= hour < 8:
-        return "dawn"
-    if 8 <= hour < 17:
-        return "day"
-    if 17 <= hour < 19:
-        return "dusk"
-    return "night"
+def snapshot_for(garden: Path):
+    """按 Git 仓库中的 LF 字节计算摘要，Windows 检出为 CRLF 时也可复验。"""
+    hashes = {}
+    stamps = set()
+    for scene in sorted(SCENES):
+        for compact in (False, True):
+            for still in (False, True):
+                name = filename(scene, compact, still)
+                svg = (garden / name).read_text(encoding="utf-8")
+                match = re.search(r"贡献快照，(\d{4}-\d\d-\d\d \d\d:\d\d) 北京时间", svg[:2048])
+                if not match:
+                    raise ValueError(f"{name} 缺少贡献快照时间")
+                stamps.add(match[1])
+                hashes[name] = sha256(svg.encode("utf-8")).hexdigest()
+    if len(stamps) != 1:
+        raise ValueError("16 张画卷未使用同一份贡献快照")
+    return {"snapshot": stamps.pop(), "files": hashes}
 
 
-def scene_change(moment, root=ROOT):
-    """预检四个图片路径。返回新内容或 None，不写入工作区。"""
-    theme = scene_at(moment)
-    readme = root / "README.md"
-    original = readme.read_bytes().decode("utf-8")
-    sources = re.compile(r'(\b(?:src|srcset)="\./assets/valley/)([^"]+)(?=")')
-    names = sorted(name for _, name in sources.findall(original))
-
-    def variants(scene):
-        return sorted(filename(scene, mobile, still) for mobile in (False, True) for still in (False, True))
-
-    if not any(names == variants(scene) for scene in SCENES):
-        raise ValueError("主页应恰好引用同一时段的四个版本，已保留原文件")
-    target = variants(theme)
-    for name in target:
-        if not (root / "assets" / "valley" / name).is_file():
-            raise FileNotFoundError(name)
-    if names == target:
-        return theme, None
-    paths = dict(zip(names, target))
-    return theme, sources.sub(lambda m: m[1] + paths[m[2]], original)
-
-
-def switch_scene(moment, root=ROOT):
-    """仅切换图片，保留题字、替代文本和原有换行符。"""
-    theme, updated = scene_change(moment, root)
-    if updated is not None:
-        (root / "README.md").write_bytes(updated.encode("utf-8"))
-    return theme
+def write_snapshot(garden: Path):
+    catalog = snapshot_for(garden)
+    (garden / "snapshot.json").write_text(
+        json.dumps(catalog, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
+    )
 
 
 def calendar_due(moment, root=ROOT):
-    """16 张画卷共用同一快照。比较最近一次应刷新的北京时间，允许错过整次调度。"""
+    """任意一个迟到的任务都可接手最近一次 08:17 的更新。缺图或内容损坏也重建。"""
     now = moment.astimezone(BEIJING)
     deadline = now.replace(hour=8, minute=17, second=0, microsecond=0)
     if now < deadline:
         deadline -= timedelta(days=1)
-    with (root / "assets" / "valley" / "day.svg").open(encoding="utf-8") as src:
-        header = src.read(2048)
-    match = re.search(r"贡献快照，(\d{4}-\d\d-\d\d \d\d:\d\d) 北京时间", header)
-    if not match:
-        raise ValueError("画卷缺少贡献快照时间")
-    snapshot = datetime.strptime(match[1], "%Y-%m-%d %H:%M").replace(tzinfo=BEIJING)
-    return snapshot < deadline
-
-
-def pending_updates(moment, root=ROOT):
-    """只看当前实况，不依赖 GitHub 使用哪条 cron 唤醒任务。"""
-    _, changed = scene_change(moment, root)
-    refresh = calendar_due(moment, root)
-    return changed is not None or refresh, refresh
+    garden = root / "assets" / "valley"
+    try:
+        manifest = json.loads((garden / "snapshot.json").read_text(encoding="utf-8"))
+        if manifest != snapshot_for(garden):
+            return True
+        snapshot = datetime.strptime(manifest["snapshot"], "%Y-%m-%d %H:%M").replace(tzinfo=BEIJING)
+    except (OSError, ValueError):
+        return True
+    return snapshot < deadline or snapshot > now
 
 
 def build(calendar, stamp, root=ROOT):
@@ -505,25 +482,18 @@ def build(calendar, stamp, root=ROOT):
     target.mkdir(parents=True, exist_ok=True)
     for name, svg in results.items():
         (target / name).write_text(svg, encoding="utf-8", newline="\n")
+    write_snapshot(target)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--plan", action="store_true", help="只读检查是否需要发布和更新贡献快照")
-    group.add_argument("--switch", action="store_true", help="仅按当前北京时间切换首页，不请求贡献数据")
+    group.add_argument("--plan", action="store_true", help="只读检查本日贡献快照是否需要刷新")
     group.add_argument("--login", help="GitHub 账号，通过标准输入接收 Actions 令牌")
     group.add_argument("--calendar", type=Path, help="仅含日期、次数和等级的 contributionCalendar JSON")
     args = parser.parse_args()
     if args.plan:
-        publish, calendar = pending_updates(datetime.now(BEIJING))
-        print("publish=" + str(publish).lower())
-        print("calendar=" + str(calendar).lower())
-        return
-    if args.switch:
-        now = datetime.now(BEIJING)
-        theme = switch_scene(now)
-        print(f"{now:%Y-%m-%d %H:%M} UTC+8 | {SCENES[theme]}")
+        print("calendar=" + str(calendar_due(datetime.now(BEIJING))).lower())
         return
     if args.calendar:
         data = json.loads(args.calendar.read_text(encoding="utf-8"))

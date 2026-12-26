@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>山谷四时 · 丙等天才</title>
+  <link rel="icon" href="/seal.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/preview.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="dawn" viewBox="0 0 36 36"><path d="M4 25h28M8 29h12m3 0h3M3 20l6-6 4 3m10 1 4-3 6 5M18 4v9m-3-6 3-3 3 3M9 7l2 3m16-3-2 3"/><path d="M10 25a8 8 0 0 1 16 0" fill="currentColor" fill-opacity=".3"/></symbol>
+    <symbol id="day" viewBox="0 0 36 36"><circle cx="18" cy="18" r="8" fill="currentColor" fill-opacity=".25"/><path d="M18 2v5m0 22v5M2 18h5m22 0h5M7 7l3 3m16 16 3 3M7 29l3-3m16-16 3-3"/></symbol>
+    <symbol id="dusk" viewBox="0 0 36 36"><path d="M4 24h28M7 28h22m-17 4h12M3 19h4m22 0h4M8 10l2.7 2.7m14.6 0L28 10M18 3v8m-3-3 3 3 3-3"/><path d="M10 24a8 8 0 0 1 16 0" fill="currentColor" fill-opacity=".3"/></symbol>
+    <symbol id="night" viewBox="0 0 36 36"><path d="M19 4a14 14 0 1 0 13 18A12 12 0 0 1 19 4Z" fill="currentColor" fill-opacity=".22"/><path d="M28 4v8m-4-4h8M22 14v4m-2-2h4"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+    <symbol id="wide" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v3m-4 0h8"/></symbol>
+    <symbol id="phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.4"/><path d="M11 19h2"/></symbol>
+    <symbol id="fit" viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/><path d="M6 12h12m-3-3 3 3-3 3m-6-6-3 3 3 3"/></symbol>
+    <symbol id="still" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z" fill="currentColor"/></symbol>
+    <symbol id="pop" viewBox="0 0 24 24"><path d="M14 3h7v7m0-7L10 14M9 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+  </svg>
+  <main>
+    <header>
+      <div class="brand"><img src="/seal.svg" width="43" height="43" alt=""><h1>山谷四时</h1><span class="stamp">灵谷</span></div>
+      <div class="clock"><span>北京时间</span><time id="time">--:--:--</time></div>
+    </header>
+
+    <div class="gallery">
+      <div class="left">
+        <figure id="frame" aria-busy="true">
+          <div id="status" role="status"><span>正在展卷…</span><button id="retry" hidden>重新加载</button></div>
+          <img id="art" alt="青衫散修立于云海之上，山下是一格一天的灵草园。" fetchpriority="high" hidden>
+          <noscript><picture>
+            <source media="(max-width:900px) and (prefers-reduced-motion:reduce)" srcset="/valley-mobile-still.svg">
+            <source media="(prefers-reduced-motion:reduce)" srcset="/valley-still.svg">
+            <source media="(max-width:900px)" srcset="/valley-mobile.svg">
+            <img src="/valley.svg" alt="丙等天才 · 灵草园">
+          </picture></noscript>
+        </figure>
+        <div class="viewbar">
+          <div class="formats" role="group" aria-label="切换画幅">
+            <button data-size="fit" aria-pressed="true"><svg><use href="#fit"/></svg>自适应</button>
+            <button data-size="wide" aria-pressed="false"><svg><use href="#wide"/></svg>宽屏</button>
+            <button data-size="phone" aria-pressed="false"><svg><use href="#phone"/></svg>手机</button>
+          </div>
+          <button id="motion"><svg><use href="#still"/></svg><span>静帧</span></button>
+          <a id="open" href="/valley.svg" target="_blank" rel="noopener noreferrer"><span>查看原图</span><svg><use href="#pop"/></svg></a>
+        </div>
+      </div>
+
+      <aside aria-label="选择时段">
+        <div class="follow">
+          <div class="heading">时辰</div>
+          <button id="auto" data-scene="auto" aria-pressed="true" aria-label="自动跟随北京时间"><svg><use href="#clock"/></svg>自动</button>
+        </div>
+        <div class="choices">
+          <button data-scene="dawn" aria-pressed="false"><svg><use href="#dawn"/></svg><span>朝霞<small>05:00 – 08:00</small></span></button>
+          <button data-scene="day" aria-pressed="false"><svg><use href="#day"/></svg><span>白昼<small>08:00 – 17:00</small></span></button>
+          <button data-scene="dusk" aria-pressed="false"><svg><use href="#dusk"/></svg><span>黄昏<small>17:00 – 19:00</small></span></button>
+          <button data-scene="night" aria-pressed="false"><svg><use href="#night"/></svg><span>月夜<small>19:00 – 05:00</small></span></button>
+        </div>
+        <div class="caption" aria-live="polite"><i></i><span id="caption">正在校时</span></div>
+      </aside>
+    </div>
+    <footer><span>灵草园 <b>·</b> 贡献快照 <time id="snapshot">—</time></span><span>CWDONG404</span></footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,8 @@
+node_modules/
+.npm-cache/
+.preview/
+.assets/
+.wrangler/
+.dev.vars*
+.env*
+*.log

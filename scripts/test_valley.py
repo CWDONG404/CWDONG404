@@ -1,5 +1,6 @@
 """离线核对日历、整行横扫与复生、移动分畦和静态回退。"""
 
+import json
 import re
 import unittest
 from datetime import date, datetime, timedelta, timezone
@@ -308,108 +309,59 @@ class ValleyTests(unittest.TestCase):
             self.assertEqual(checksums(), initial)
             self.assertEqual(readme.read_text(encoding="utf-8"), "纸上留白")
 
-    def test_beijing_time_boundaries_and_utc_rollover(self):
-        # UTC 前一天 21 点就是北京时间次日清晨 5 点。与机器本地时区无关。
-        for stamp, expected in [
-            ("2026-12-31T20:59:59Z", "night"),
-            ("2026-12-31T21:00:00Z", "dawn"),
-            ("2027-01-01T07:59:59+08:00", "dawn"),
-            ("2027-01-01T00:00:00Z", "day"),
-            ("2027-01-01T08:59:59Z", "day"),
-            ("2027-01-01T09:00:00Z", "dusk"),
-            ("2027-01-01T10:59:59Z", "dusk"),
-            ("2027-01-01T11:00:00Z", "night"),
-            ("2027-01-01T15:59:59Z", "night"),
-            ("2027-01-01T16:00:00Z", "night"),
-        ]:
-            moment = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
-            with self.subTest(stamp=stamp):
-                self.assertEqual(valley.scene_at(moment), expected)
-                self.assertEqual(valley.scene_at(moment.astimezone(timezone(timedelta(hours=-5)))), expected)
-        with self.assertRaises(ValueError):
-            valley.scene_at(datetime(2027, 1, 1, 12))
-
-    def test_switch_preserves_text_and_matches_all_displays(self):
-        document = (valley.ROOT / "README.md").read_text(encoding="utf-8")
+    def test_calendar_uses_last_beijing_deadline(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
-            readme = root / "README.md"
-            garden = root / "assets" / "valley"
-            garden.mkdir(parents=True)
-            for item in (valley.ROOT / "assets" / "valley").glob("*.svg"):
-                (garden / item.name).touch()
-            readme.write_text(document, encoding="utf-8")
-            self.check_picture(document, Path(ET.fromstring(document).find(".//img").get("src")).stem)
-            for hour, expected in [(5, "dawn"), (8, "day"), (17, "dusk"), (19, "night"), (0, "night")]:
-                moment = datetime(2027, 1, 1, hour, tzinfo=valley.BEIJING)
-                self.assertEqual(valley.switch_scene(moment, root), expected)
-                updated = readme.read_bytes()
-                self.check_picture(updated.decode(), expected)
-                self.assertEqual(valley.switch_scene(moment + timedelta(minutes=7), root), expected)
-                self.assertEqual(readme.read_bytes(), updated)
-            # 画卷之外的文本与原有换行符不能因切换而变化。
-            protected = b"<!-- example -->\r\n" + updated + b"\r\nend"
-            readme.write_bytes(protected)
-            valley.switch_scene(moment.replace(hour=8), root)
-            self.assertEqual(readme.read_bytes(), protected.replace(b"/valley/night", b"/valley/day"))
-
-    def test_calendar_due_uses_last_beijing_deadline(self):
-        with TemporaryDirectory() as folder:
-            root = Path(folder)
-            garden = root / "assets" / "valley"
-            garden.mkdir(parents=True)
-            day = garden / "day.svg"
-            days = valley.parse(fixture())
-            day.write_text(valley.compose(days, "2026-12-31 23:57", "day"), encoding="utf-8")
             deadline = datetime(2027, 1, 1, 0, 17, tzinfo=timezone.utc)
+            valley.build(fixture(), "2026-12-31 23:58", root)
             self.assertFalse(valley.calendar_due(deadline - timedelta(seconds=1), root))
             self.assertTrue(valley.calendar_due(deadline, root))
-            self.assertTrue(valley.calendar_due(deadline + timedelta(hours=4), root))
-            day.write_text(valley.compose(days, "2027-01-01 08:17", "day"), encoding="utf-8")
-            self.assertFalse(valley.calendar_due(deadline, root))
+            self.assertTrue(valley.calendar_due(deadline + timedelta(hours=7), root))
+            valley.build(fixture(), "2027-01-01 15:17", root)
+            self.assertFalse(valley.calendar_due(deadline + timedelta(hours=7), root))
             self.assertFalse(valley.calendar_due(deadline + timedelta(hours=23), root))
             self.assertTrue(valley.calendar_due(deadline + timedelta(days=1), root))
 
-    def test_delayed_jobs_catch_up_without_replaying_or_writing_on_probe(self):
+    def test_failed_calendar_and_repeated_checks_never_touch_readme(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
-            readme = root / "README.md"
-            readme.write_bytes((valley.ROOT / "README.md").read_bytes())
-            valley.build(fixture(), "2026-12-25 23:57", root)
-            start = datetime(2026, 12, 26, tzinfo=valley.BEIJING)
-            valley.switch_scene(start, root)
-            previous = readme.read_bytes()
-            self.assertEqual(valley.pending_updates(start, root), (False, False))
-            self.assertEqual(valley.pending_updates(start.replace(hour=5, minute=7), root), (True, False))
-            # 模拟错过清晨的全部任务且日历刷新也没有触发。
-            late = start.replace(hour=8, minute=54)
-            self.assertEqual(valley.pending_updates(late, root), (True, True))
-            self.assertEqual(readme.read_bytes(), previous)
-            self.assertEqual(valley.switch_scene(late, root), "day")
-            self.assertEqual(valley.pending_updates(late, root), (True, True))
-            valley.build(fixture(), "2026-12-26 08:54", root)
-            self.assertEqual(valley.pending_updates(late, root), (False, False))
-            for hour in (17, 19):
-                now = start.replace(hour=hour, minute=37)
-                self.assertEqual(valley.pending_updates(now, root), (True, False))
-                valley.switch_scene(now, root)
-                self.assertEqual(valley.pending_updates(now, root), (False, False))
+            doc = root / "README.md"
+            before = (valley.ROOT / "README.md").read_bytes()
+            doc.write_bytes(before)
+            start = datetime(2026, 12, 26, 15, tzinfo=valley.BEIJING)
+            self.assertTrue(valley.calendar_due(start, root))
+            valley.build(fixture(), "2026-12-26 14:59", root)
+            manifest = root / "assets" / "valley" / "snapshot.json"
+            good = manifest.read_bytes()
+            with self.assertRaises(ValueError):
+                valley.build(fixture(2), "2026-12-26 15:00", root)
+            self.assertEqual(manifest.read_bytes(), good)
+            for hour in [15, 17, 19, 23]:
+                self.assertFalse(valley.calendar_due(start.replace(hour=hour), root))
+            self.assertEqual(doc.read_bytes(), before)
 
-    def test_switch_rejects_incomplete_inputs_without_writing(self):
+    def test_manifest_detects_corrupt_variants_and_normalizes_checkout_newlines(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)
-            readme = root / "README.md"
-            data = (valley.ROOT / "README.md").read_bytes()
-            moment = datetime(2026, 12, 25, 12, tzinfo=valley.BEIJING)
-            for broken in (data * 2, data.replace(b"-mobile-still.svg", b"-still.svg"), b"no picture"):
-                readme.write_bytes(broken)
-                with self.assertRaises(ValueError):
-                    valley.switch_scene(moment, root)
-                self.assertEqual(readme.read_bytes(), broken)
-            readme.write_bytes(data)
-            with self.assertRaises(FileNotFoundError):
-                valley.switch_scene(moment, root)
-            self.assertEqual(readme.read_bytes(), data)
+            now = datetime(2027, 1, 1, 10, tzinfo=valley.BEIJING)
+            valley.build(fixture(), "2027-01-01 09:00", root)
+            garden = root / "assets" / "valley"
+            catalog = json.loads((garden / "snapshot.json").read_text(encoding="utf-8"))
+            self.assertEqual(len(catalog["files"]), 16)
+            for file in garden.glob("*.svg"):
+                self.assertEqual(sha256(file.read_bytes()).hexdigest(), catalog["files"][file.name])
+            sample = garden / "dawn-mobile-still.svg"
+            sample.write_bytes(sample.read_bytes().replace(b"\n", b"\r\n"))
+            self.assertFalse(valley.calendar_due(now, root))
+            sample.write_bytes(b"truncated")
+            self.assertTrue(valley.calendar_due(now, root))
+            (garden / "snapshot.json").write_text("{}", encoding="utf-8")
+            self.assertTrue(valley.calendar_due(now, root))
+
+    def test_picture_uses_stable_worker_links(self):
+        document = (valley.ROOT / "README.md").read_text(encoding="utf-8")
+        for theme in valley.SCENES:
+            self.check_picture(document, theme)
 
     def check_picture(self, document, theme):
         self.assertNotIn("prefers-color-scheme", document)
@@ -417,6 +369,7 @@ class ValleyTests(unittest.TestCase):
         self.assertEqual(len(picture.findall("picture")), 1)
         self.assertEqual(len(picture.findall(".//img")), 1)
         self.assertFalse(picture.findall(".//a"))
+        self.assertEqual(len(picture.findall(".//source")), 3)
         self.assertTrue(picture.find(".//img").get("alt", "").startswith(valley.TITLE))
         self.assertEqual("".join(picture.itertext()).strip(), "")
         for compact in (False, True):
@@ -432,8 +385,8 @@ class ValleyTests(unittest.TestCase):
                         ):
                             choice = item.get("srcset")
                             break
-                    self.assertEqual(choice, "./assets/valley/" + expected)
-                    svg = ET.parse(valley.ROOT / choice).getroot()
+                    self.assertEqual(choice, "https://valley.cwdong404-valley-preview.workers.dev/" + valley.filename("valley", compact, still))
+                    svg = ET.parse(valley.ROOT / "assets" / "valley" / expected).getroot()
                     self.assertTrue(svg.findtext("{*}title").startswith(valley.TITLE))
                     self.assertIn(valley.SCENES[theme], svg.findtext("{*}title"))
                     self.assertTrue(svg.findtext("{*}desc").startswith(valley.TITLE))

@@ -48,6 +48,7 @@ test('四个固定入口与 16 张指定场景图片逐字节一致，查询参�
       assert.equal(res.headers.get('X-Valley-Scene'), key);
       assert.match(res.headers.get('Content-Type'), /^image\/svg\+xml/);
       assert.match(res.headers.get('Cache-Control'), /no-cache/);
+      assert.match(res.headers.get('Cache-Control'), /(?:^|,\s*)max-age=0(?:,|$)/);
       assert.equal(res.headers.get('Cloudflare-CDN-Cache-Control'), 'no-store');
       assert.deepEqual(Buffer.from(await res.arrayBuffer()), raw);
       assert.deepEqual(Buffer.from(await (await request(fixed, t('04:00'))).arrayBuffer()), raw);
@@ -58,12 +59,14 @@ test('四个固定入口与 16 张指定场景图片逐字节一致，查询参�
       tags.add(tag);
       const head = await request(path, now, {method: 'HEAD'});
       assert.equal(head.headers.get('ETag'), tag);
+      assert.equal(head.headers.get('Cache-Control'), res.headers.get('Cache-Control'));
       assert.equal(head.body, null);
       for (const match of [tag, tag.substring(2), '"other", ' + tag, '*']) {
         const cached = await request(path, now, {headers: {'If-None-Match': match}});
         assert.equal(cached.status, 304);
         assert.equal(cached.body, null);
         assert.equal(cached.headers.get('ETag'), tag);
+        assert.equal(cached.headers.get('Cache-Control'), res.headers.get('Cache-Control'));
       }
     }
   }

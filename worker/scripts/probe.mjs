@@ -23,6 +23,7 @@ async function verify(path, file) {
   assert.equal(res.status, 200, path + ' status: ' + res.status);
   assert.match(res.headers.get('content-type') || '', /image\/svg\+xml/i, path);
   assert.match(res.headers.get('cache-control') || '', /no-cache/, path);
+  assert.match(res.headers.get('cache-control') || '', /(?:^|,\s*)max-age=0(?:,|$)/, path);
   const bytes = Buffer.from(await res.arrayBuffer());
   assert.equal(createHash('sha256').update(bytes).digest('hex'), catalog.files[name], path);
   assert.equal(res.headers.get('x-valley-snapshot'),catalog.snapshot);

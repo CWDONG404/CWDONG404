@@ -11,7 +11,8 @@ const common = {
 };
 const changing = {
   ...common,
-  'Cache-Control': 'no-cache, must-revalidate',
+  // GitHub 图片代理的 Fastly 缓存需要明确的 max-age，单独 no-cache 仍可能沿用默认过期时间。
+  'Cache-Control': 'max-age=0, no-cache, must-revalidate',
   'Cloudflare-CDN-Cache-Control': 'no-store'
 };
 const svgPolicy = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'";

@@ -3,8 +3,10 @@
 import json
 import re
 import unittest
+from contextlib import redirect_stderr
 from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
+from io import StringIO
 from itertools import pairwise
 from math import hypot
 from pathlib import Path
@@ -60,10 +62,31 @@ class ValleyTests(unittest.TestCase):
                 valley.parse(m)
         with self.assertRaises(ValueError):
             valley.parse(fixture(360))
-        m = fixture()
-        m["totalContributions"] += 1
-        with self.assertRaises(ValueError):
-            valley.parse(m)
+        for invalid in (-1, True, None, "42"):
+            m = fixture()
+            m["totalContributions"] = invalid
+            with self.subTest(total=invalid), self.assertRaises(ValueError):
+                valley.parse(m)
+
+    def test_daily_cells_win_when_github_total_differs(self):
+        calendar = fixture(365, first=date(2025, 12, 28))
+        expected = valley.parse(calendar)
+        daily = sum(d.count for d in expected)
+        for delta in (5, -5, 0):
+            calendar["totalContributions"] = daily + delta
+            log = StringIO()
+            with self.subTest(delta=delta), redirect_stderr(log):
+                days = valley.parse(calendar)
+                self.assertEqual(days, expected)
+                if delta:
+                    self.assertIn("::warning::", log.getvalue())
+                    self.assertIn(str(daily + delta), log.getvalue())
+                    self.assertIn(str(daily), log.getvalue())
+                else:
+                    self.assertEqual(log.getvalue(), "")
+                svg = valley.compose(days, "2026-12-27 08:48", "day")
+                self.assertIn(f"共 {daily} 次贡献", svg)
+                self.assertEqual(svg.count('data-herb="'), sum(d.count > 0 for d in days))
 
     def test_pixel_sword(self):
         self.assertGreaterEqual((bamboo.TIP - bamboo.GUARD) / bamboo.TIP, 0.8)

@@ -22,6 +22,8 @@
 
 ### 每日贡献更新
 
+灵草园按 GitHub 公开贡献日历逐格绘制。每格保留对应日期的次数和等级，贡献总数为所有格子的次数之和，活跃日为有贡献的格子数。若 GitHub 的汇总数字与逐日合计不同，Actions 会记录两者和日期范围，继续按逐日数据发布。日历长度异常、日期缺失或重复、次数与等级不符时仍会停止发布。
+
 [Update contribution calendar](https://github.com/CWDONG404/CWDONG404/actions/workflows/contribution-animation.yml) 由 GitHub Actions 执行。计划从北京时间 08:17 起每 3 小时检查一次。GitHub 调度可能延迟。到期后首个成功的任务用当次运行的临时令牌查询公开贡献汇总。生成并验证 16 张 SVG 后，机器人把图片和 `assets/valley/snapshot.json` 一起提交，之后的定时检查跳过重复发布。手动运行及推送生成器、原画、工作流或 Worker 代码也会刷新。查询或校验失败时保留上次成功提交，下一次定时检查可接手。
 
 Worker 只读公开的清单和对应图片。清单在边缘短时缓存，新图需要通过 SHA-256 校验。上游暂时不可用时，优先返回同场景、同画幅、同动效的已验证缓存，再退到部署时的整套画卷。[时钟接口](https://valley.cwdong404-valley-preview.workers.dev/clock.json)显示清单时间，各图片的 `X-Valley-Snapshot` 是实际返回的日历时间。响应头 `X-Valley-Source` 的 `github`、`cache`、`bundle` 分别表示新取的图片、已验证缓存和随包画卷。

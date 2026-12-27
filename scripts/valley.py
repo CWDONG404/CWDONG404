@@ -86,8 +86,17 @@ def parse(calendar):
             raise ValueError("日期重复或缺失")
         if type(day.count) is not int or day.count < 0 or bool(day.level) != bool(day.count):
             raise ValueError("贡献数与颜色等级不一致")
-    if sum(day.count for day in days) != calendar["totalContributions"]:
-        raise ValueError("每日贡献数之和与全年总数不符")
+    reported = calendar["totalContributions"]
+    if type(reported) is not int or reported < 0:
+        raise ValueError("GitHub 贡献总数格式异常")
+    # GitHub 的标题和当前可见格子可能不同步。画卷、总数和活跃日均来自同一组格子。
+    daily_total = sum(day.count for day in days)
+    if daily_total != reported:
+        print(
+            f"::warning::GitHub 汇总为 {reported} 次，{days[0].stamp} 至 {days[-1].stamp} "
+            f"逐日合计为 {daily_total} 次。灵草园采用逐日数据。",
+            file=sys.stderr,
+        )
     return days
 
 
@@ -483,6 +492,7 @@ def build(calendar, stamp, root=ROOT):
     for name, svg in results.items():
         (target / name).write_text(svg, encoding="utf-8", newline="\n")
     write_snapshot(target)
+    return days
 
 
 def main():
@@ -503,8 +513,7 @@ def main():
             raise SystemExit("缺少 GitHub Actions 令牌")
         data = calendar_for(args.login, token)
     stamp = datetime.now(BEIJING).strftime("%Y-%m-%d %H:%M")
-    build(data, stamp)
-    days = parse(data)
+    days = build(data, stamp)
     print(
         f"{days[0].stamp} .. {days[-1].stamp} | {sum(d.count for d in days)} contributions | "
         f"{sum(d.count > 0 for d in days)} active days | {stamp} UTC+8"

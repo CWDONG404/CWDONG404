@@ -383,18 +383,22 @@ class ValleyTests(unittest.TestCase):
 
     def test_picture_uses_stable_worker_links(self):
         document = (valley.ROOT / "README.md").read_text(encoding="utf-8")
-        for theme in valley.SCENES:
-            self.check_picture(document, theme)
-
-    def check_picture(self, document, theme):
+        # 只有开头的山谷图段落是 XML 兼容的 HTML，图下的个人介绍使用 Markdown。
+        header, end, body = document.partition("</p>")
+        self.assertTrue(end, "山谷图段落缺少结束标签")
+        self.assertNotIn("<picture", body)
         self.assertNotIn("prefers-color-scheme", document)
-        picture = ET.fromstring(document)
+        picture = ET.fromstring(header + end)
         self.assertEqual(len(picture.findall("picture")), 1)
         self.assertEqual(len(picture.findall(".//img")), 1)
         self.assertFalse(picture.findall(".//a"))
         self.assertEqual(len(picture.findall(".//source")), 3)
         self.assertTrue(picture.find(".//img").get("alt", "").startswith(valley.TITLE))
         self.assertEqual("".join(picture.itertext()).strip(), "")
+        for theme in valley.SCENES:
+            self.check_picture(picture, theme)
+
+    def check_picture(self, picture, theme):
         for compact in (False, True):
             for still in (False, True):
                 with self.subTest(theme=theme, compact=compact, still=still):

@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/profile/inscription.svg" width="472" height="30" alt="一格一日，有所耕耘，便生灵草。" /><br />
+  <img src="assets/profile/inscription.svg" width="472" alt="一格一日，有所耕耘，便生灵草。" /><br />
   <sub>山谷随北京时间变换天色，灵草园记录着我过去一年的 GitHub 贡献。</sub><br />
   <sub><a href="https://valley.cwdong404-valley-preview.workers.dev/">朝霞 · 白昼 · 黄昏 · 月夜，看看山谷的另一面 →</a></sub>
 </p>

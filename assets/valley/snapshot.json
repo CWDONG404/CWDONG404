@@ -1,21 +1,21 @@
 {
   "files": {
-    "dawn-mobile-still.svg": "054fd168ab1580b4ee05e7c625412943bc5e7104e652a65b721f8aa4298ed006",
-    "dawn-mobile.svg": "9b6445cfb72ca790c6f3157c38524f4f3b5e7cf3b8898d324c2c1562bb2a0227",
-    "dawn-still.svg": "b0e95bca1737bb25b0e5e13ffdfe8b400a3e673b3bb12451b7530900a0114094",
-    "dawn.svg": "14c4674b8dcf2672abfd8f2888b62366639af6bbef94ab713e259ad0aacde296",
-    "day-mobile-still.svg": "e09f673f36a26d72f622c3f232ac97329417d818f3432a26d641223d5024f583",
-    "day-mobile.svg": "ebdd1156e8e92a48a9f0cc66e900401472a7728c6d4a7c0558c9c0b4a5c3c2d9",
-    "day-still.svg": "981ee95adbead1d4f0c9bf574e245235cd69b6d67807ac121a976ddf04d149e9",
-    "day.svg": "22d98a43a5c33c9a3d43fd9ca4c229504801d902da1cd2983336a3c4b36b0dc4",
-    "dusk-mobile-still.svg": "62fee56c72c40be6d3ac720c189a1db13bddc6bc01396219e639ef4f11ad9544",
-    "dusk-mobile.svg": "748fabbcb1a25ec4becec987632e93abf17e29d57a9e77260f230c2573eabb9b",
-    "dusk-still.svg": "ca12a890b8ab70202f117493c2df670747e44d0270c79a7a7421bf0dd58e6c01",
-    "dusk.svg": "6d1514f798757e9ac4d209d76da561ec4b079940b28dd3835296e7470a4a0d21",
-    "night-mobile-still.svg": "e943751d07b93f10d701ac31a292e09405c0292bdf1275c826f7206d991b7d23",
-    "night-mobile.svg": "2488e90cf16e58b6a6d27ecf7e110c219f03e28d51afc4c3b16bb5a9f91a2638",
-    "night-still.svg": "c49f9c0b1de754bad1d46e4f5fe96b0fc53124d36d46bce030adb5d652889e20",
-    "night.svg": "5729fad662e62000713b235abf4c795f3790d6f7f31f43f0a21970f745cd9f46"
+    "dawn-mobile-still.svg": "b6960972c11fe95cbed94bb7259e67aad2b0ba411bb0c93e7d0af526ed670229",
+    "dawn-mobile.svg": "74c5b2674fb080468f7a9e1b3e547e0565015320b6bb461605ce980abe02ca2a",
+    "dawn-still.svg": "b91045cb848ef31515f6480d3d64dd4a1b730fb5dc81ea7524b6641683f834ce",
+    "dawn.svg": "a055e4ab0ad0a52201139b8513942103132802b3dc63a6cef1f5bad910972138",
+    "day-mobile-still.svg": "6d1300712d59bf4e01c27616ee2886ece7d20ac19b285e6aa4d170f649c0bb01",
+    "day-mobile.svg": "fa467e877e9981e135737995c6338fad27547360e6c305d843da1b62a2b5d34a",
+    "day-still.svg": "69a9c091143bd9d79466e35ee3f5529f08c4f2e2ad4d30446034a9f51c066719",
+    "day.svg": "6d719bac5096e7758744915f04bff6b26cd3d7980f1f7a654e63bcc2eb527728",
+    "dusk-mobile-still.svg": "3e4326c20acb90fdc0ba846db0d93e10ac3945de0df392c97d55db9e648b240b",
+    "dusk-mobile.svg": "1c8b22d323e1d7ea198a65cb70854155379452ac92ea484ab73a6b6809e83290",
+    "dusk-still.svg": "0bd8374141f185a34da2631a6fffeab9608327f221b7f4b483bc78faf24fb25a",
+    "dusk.svg": "de9d9d043c2458ca5adbdfd38f98738e4739ca7003a023d7ba5ff02468e9d44e",
+    "night-mobile-still.svg": "22e7d7be15fd855a322d74acb0cf1a0abf59ef7a47e6fdd3c186faf54c3878b8",
+    "night-mobile.svg": "b321d50a8fce4237a6e35a1c16ab7c8bee96743afba96a998d003b9dc855e595",
+    "night-still.svg": "9525f96292defe121f1ae92be7a617fc8bd18f3194b472b3697e5b6ff203f3bf",
+    "night.svg": "c062d6b081d22440aaec2caa43d7b9240468a324b2c7bd1e8136b0e0902cdd7d"
   },
-  "snapshot": "2026-12-29 11:43"
+  "snapshot": "2026-12-30 14:26"
 }
